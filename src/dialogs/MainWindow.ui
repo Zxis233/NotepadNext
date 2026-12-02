@@ -504,7 +504,7 @@
     <string>&amp;Redo</string>
    </property>
    <property name="shortcut">
-    <string notr="true">Ctrl+Y</string>
+    <string notr="true">Ctrl+Shift+Z</string>
    </property>
   </action>
   <action name="actionCut">

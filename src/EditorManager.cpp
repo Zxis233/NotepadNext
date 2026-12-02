@@ -237,10 +237,9 @@ static void setupMacOsKeys(ScintillaNext *editor)
         {SCK_UP,    Cmd | Opt | Shift, SCI_LINEUPRECTEXTEND},
         {SCK_DOWN,  Cmd | Opt | Shift, SCI_LINEDOWNRECTEXTEND},
 
-        // Deleting by word/to the start of the line, and redo
+        // Deleting by word or to the start of the line
         {SCK_BACK,  Opt,               SCI_DELWORDLEFT},
         {SCK_BACK,  Cmd,               SCI_DELLINELEFT},
-        {'Z',       Cmd | Shift,       SCI_REDO},
     };
 
     for (const KeyBinding &binding : bindings) {
