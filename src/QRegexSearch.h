@@ -95,7 +95,7 @@ public:
 
 private:
     QRegularExpressionMatch match;
-    QByteArray *substituted = Q_NULLPTR;
+    QByteArray substituted;
 };
 
 #endif // QREGEXSEARCH_H

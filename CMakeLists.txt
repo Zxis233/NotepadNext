@@ -47,4 +47,19 @@ set(CPM_SOURCE_CACHE "${CMAKE_SOURCE_DIR}/.cpm-cache" CACHE PATH "CPM source cac
 add_subdirectory(thirdparty)
 add_subdirectory(src)
 
+option(NOTEPADNEXT_BUILD_TAB_TESTS "Build document tab layout tests" OFF)
+if(NOTEPADNEXT_BUILD_TAB_TESTS)
+    enable_testing()
+    add_subdirectory(tests/tabs)
+endif()
+
+option(NOTEPADNEXT_BUILD_SEARCH_TESTS "Build search text regression tests" OFF)
+if(NOTEPADNEXT_BUILD_SEARCH_TESTS)
+    enable_testing()
+    add_executable(SearchTextTests tests/search/SearchTextTests.cpp)
+    target_include_directories(SearchTextTests PRIVATE src)
+    target_link_libraries(SearchTextTests PRIVATE Qt6::Core)
+    add_test(NAME SearchTextTests COMMAND SearchTextTests)
+endif()
+
 include(${CMAKE_SOURCE_DIR}/cmake/Packaging.cmake)

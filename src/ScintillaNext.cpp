@@ -75,6 +75,10 @@ ScintillaNext::ScintillaNext(QString name, QWidget *parent) :
     name(name),
     indicatorResources(INDICATOR_MAX + 1)
 {
+    // Match the Redo action when Scintilla handles the key directly.
+    clearCmdKey('Y' + (SCMOD_CTRL << 16));
+    assignCmdKey('Z' + ((SCMOD_CTRL | SCMOD_SHIFT) << 16), SCI_REDO);
+
     // Match the application palette from construction, before file loading,
     // docking or language setup can expose Scintilla's default white surface.
     // EditorManager will install the full font and language styles later.

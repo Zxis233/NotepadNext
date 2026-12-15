@@ -18,6 +18,7 @@
 
 
 #include "QRegexSearch.h"
+#include "SearchText.h"
 
 #include <QtGlobal>
 #include <QRegularExpression>
@@ -42,86 +43,48 @@ QRegexSearch::QRegexSearch()
 
 Sci::Position QRegexSearch::FindText(Document *doc, Sci::Position minPos, Sci::Position maxPos, const char *s, bool caseSensitive, bool word, bool wordStart, Scintilla::FindOption flags, Sci::Position *length)
 {
-    Q_UNUSED(caseSensitive);
     Q_UNUSED(word)
     Q_UNUSED(wordStart)
-    // -----------------------------------------------------------------------------------------------------------------------
-    // NOTE: This section of code has to be very careful about what units of measure is being used. Scintilla wants to operate
-    // in units of bytes (e.g. position 3 is 3 bytes into the text). Qt wants to operate in units of UTF16 chars. The trouble is
-    // when you start using characters that are >1 byte a piece. Meaning position 3 (3 bytes into a file) could be 1 character.
-    // -----------------------------------------------------------------------------------------------------------------------
-
-    // Make sure the positiosn are outside of characters
+    Q_UNUSED(flags)
+    match = QRegularExpressionMatch();
+    const bool backwards = minPos > maxPos;
+    if (backwards)
+        std::swap(minPos, maxPos);
     minPos = doc->MovePositionOutsideChar(minPos, 1, false);
     maxPos = doc->MovePositionOutsideChar(maxPos, -1, false);
-
-    //qInfo(Q_FUNC_INFO);
-    //qInfo("\tminPos %d", minPos);
-    //qInfo("\tmaxPos %d", maxPos);
-    //qInfo("\ts %s", s);
-    //qInfo("\tcaseSensitive %s", caseSensitive ? "true" : "false");
-    //qInfo("\tword %s", word ? "true" : "false");
-    //qInfo("\twordStart %s", wordStart ? "true" : "false");
-    //qInfo("\tflags %d", flags);
-
-    // No need to search an empty range
-    if (minPos == maxPos)
+    const auto re = SearchText::expression(QString::fromUtf8(s, *length), caseSensitive);
+    if (!re.isValid())
         return -1;
 
-    auto options = QRegularExpression::MultilineOption | QRegularExpression::UseUnicodePropertiesOption;
+    // Preserve context outside the target for anchors and lookarounds.
+    const auto size = doc->Length();
+    const QString subject = size ? QString::fromUtf8(doc->RangePointer(0, size), size) : QStringLiteral("");
+    const auto first = doc->CountUTF16(0, minPos);
+    const auto last = maxPos == size ? subject.size() : doc->CountUTF16(0, maxPos);
+    auto matches = re.globalMatch(subject, first);
+    while (matches.hasNext()) {
+        const auto candidate = matches.next();
+        if (candidate.capturedEnd() > last)
+            break;
+        match = candidate;
+        if (!backwards)
+            break;
+    }
+    if (!match.hasMatch())
+        return -1;
 
-    if (!FlagSet(flags, FindOption::MatchCase))
-        options |= QRegularExpression::CaseInsensitiveOption;
-
-    // TODO: does (*ANYCRLF) need prepended to the search string?
-    QRegularExpression re(s, options);
-    if (!re.isValid())
-        return -1; // Invalid regular expression
-
-    // Get the bytes from the document. No need to go past maxPos bytes
-    // Not actually sure if this copies the data or not
-    const Sci::Position rangeLength = maxPos - minPos;
-    const QString utf8 = QString::fromUtf8(doc->RangePointer(minPos, rangeLength), rangeLength);
-
-    // NOTE: QString uses UTF16 counts since QChars are 16 bits
-    QRegularExpressionMatch m = re.match(utf8, 0, QRegularExpression::NormalMatch, QRegularExpression::NoMatchOption);
-
-    if (!m.hasMatch())
-        return -1; // No match
-
-    match = m;
-
-    // NOTE: Returned started is the index into the QString which uses UTF16
-    const int positionStart = doc->GetRelativePositionUTF16(minPos, match.capturedStart(0));
-
-    // Now move ahead however many characters we matched. Again, based on UTF16 count
-    const int positionEnd = doc->GetRelativePositionUTF16(positionStart, match.capturedLength(0));
-
-    // The length is the number of bytes that was matched
-    *length = positionEnd - positionStart;
-
-    return positionStart;
+    const auto start = doc->GetRelativePositionUTF16(minPos, match.capturedStart() - first);
+    const auto end = doc->GetRelativePositionUTF16(start, match.capturedLength());
+    *length = end - start;
+    return start;
 }
 
 const char *QRegexSearch::SubstituteByPosition(Document *doc, const char *text, Sci::Position *length)
 {
     Q_UNUSED(doc);
-
-    qInfo(Q_FUNC_INFO);
-
-    Q_ASSERT(match.isValid());
-    Q_ASSERT(match.hasMatch());
-
-    // Get the captured text and replace the match
-    QString newString = match.captured();
-    newString.replace(match.regularExpression(), QByteArray(text, *length));
-
-    // TODO: figure out why this has to be new'd and can't be an instantiated class member
-    if (substituted) {
-        delete substituted;
-    }
-
-    substituted = new QByteArray(newString.toUtf8());
-    *length = substituted->length();
-    return substituted->data();
+    if (!match.hasMatch())
+        return nullptr;
+    substituted = SearchText::expand(QString::fromUtf8(text, *length), &match).toUtf8();
+    *length = substituted.size();
+    return substituted.constData();
 }

@@ -31,17 +31,8 @@
 #include "ScintillaNext.h"
 #include "MainWindow.h"
 #include "BookMarkDecorator.h"
+#include "SearchText.h"
 
-
-static void convertToExtended(QString &str)
-{
-    str.replace("\\r", "\r");
-    str.replace("\\n", "\n");
-    str.replace("\\t", "\t");
-    str.replace("\\0", "\0");
-    str.replace("\\\\", "\\");
-    // TODO: more
-}
 
 FindReplaceDialog::FindReplaceDialog(ISearchResultsHandler *searchResults, MainWindow *window) :
     QDialog(window, Qt::Dialog),
@@ -129,11 +120,7 @@ FindReplaceDialog::FindReplaceDialog(ISearchResultsHandler *searchResults, MainW
     connect(ui->buttonReplaceAllInDocuments, &QPushButton::clicked, this, [=, this]() {
         prepareToPerformSearch(true);
 
-        QString replaceText = replaceString();
-
-        if (ui->radioExtendedSearch->isChecked()) {
-            convertToExtended(replaceText);
-        }
+        const QString replaceText = replacementText();
 
         int count = 0;
         ScintillaNext *current_editor = editor;
@@ -241,7 +228,8 @@ void FindReplaceDialog::updateReplaceList(const QString &text)
 
 void FindReplaceDialog::find()
 {
-    performFind(ui->checkBoxBackwardsDirection->isChecked() ? SearchDirection::Backwards : SearchDirection::Forwards);
+    const bool backwards = ui->checkBoxBackwardsDirection->isEnabled() && ui->checkBoxBackwardsDirection->isChecked();
+    performFind(backwards ? SearchDirection::Backwards : SearchDirection::Forwards);
 }
 
 void FindReplaceDialog::performFind(SearchDirection direction)
@@ -257,11 +245,6 @@ void FindReplaceDialog::performFind(SearchDirection direction)
             showMessage(tr("The end of the document has been reached. Found 1st occurrence from the top."), "green");
         }
 
-        // TODO: Handle zero length matches better
-        if (result.range.cpMin == result.range.cpMax) {
-            qWarning() << "0 length match at" << result.range.cpMin;
-        }
-
         editor->goToRange(result.range);
     }
     else {
@@ -275,9 +258,6 @@ void FindReplaceDialog::findAllInCurrentDocument()
 
     bool firstMatch = true;
 
-    QString text = findString();
-
-    finder->options().text = text;
     finder->forEachMatch([&](int start, int end){
         // Only add the file entry if there was a valid search result
         if (firstMatch) {
@@ -317,19 +297,14 @@ void FindReplaceDialog::replace()
 {
     qInfo(Q_FUNC_INFO);
 
-    prepareToPerformSearch();
+    prepareToPerformSearch(true);
 
-    QString replaceText = replaceString();
-
-    if (ui->radioExtendedSearch->isChecked()) {
-        convertToExtended(replaceText);
-    }
-
-    if (finder->replaceSelectionIfMatch(replaceText)) {
+    const FindResult replaced = finder->replaceSelectionIfMatch(replacementText());
+    if (replaced) {
         showMessage(tr("1 occurrence was replaced"), "blue");
     }
 
-    FindResult result = finder->findNext();
+    FindResult result = replaced ? finder->findNextFrom(replaced.range.cpMax) : finder->findNext();
 
     if (result) {
         editor->goToRange(result.range);
@@ -347,13 +322,7 @@ void FindReplaceDialog::replaceAll()
 
     prepareToPerformSearch(true);
 
-    QString replaceText = replaceString();
-
-    if (ui->radioExtendedSearch->isChecked()) {
-        convertToExtended(replaceText);
-    }
-
-    int count = finder->replaceAll(replaceText);
+    int count = finder->replaceAll(replacementText());
     showMessage(tr("Replaced %Ln matches", "", count), "green");
 }
 
@@ -541,6 +510,13 @@ QString FindReplaceDialog::replaceString() const
     return ui->comboReplace->currentText();
 }
 
+QString FindReplaceDialog::replacementText() const
+{
+    const QString raw = replaceString();
+    // Regex escapes are resolved together with capture references after matching.
+    return ui->radioExtendedSearch->isChecked() ? SearchText::expand(raw) : raw;
+}
+
 void FindReplaceDialog::setSearchResultsHandler(ISearchResultsHandler *searchResults)
 {
     this->searchResultsHandler = searchResults;
@@ -559,11 +535,6 @@ void FindReplaceDialog::prepareToPerformSearch(bool replace)
     }
 
     statusBar->clearMessage();
-
-    if (ui->radioExtendedSearch->isChecked()) {
-        convertToExtended(findText);
-        //convertToExtended(replaceText);
-    }
 
     finder->options() = findOptions();
 }
@@ -696,15 +667,20 @@ FindOptions FindReplaceDialog::findOptions() const
     FindOptions options;
 
     options.text = findString();
+    if (ui->radioExtendedSearch->isChecked())
+        options.text = SearchText::expand(options.text);
 
-    if (ui->checkBoxMatchWholeWord->isChecked())
+    if (ui->checkBoxMatchWholeWord->isEnabled() && ui->checkBoxMatchWholeWord->isChecked())
         options.flags |= Scintilla::FindOption::WholeWord;
 
     if (ui->checkBoxMatchCase->isChecked())
         options.flags |= Scintilla::FindOption::MatchCase;
 
-    if (ui->radioRegexSearch->isChecked())
+    if (ui->radioRegexSearch->isChecked()) {
         options.flags |= Scintilla::FindOption::RegExp;
+        if (ui->checkBoxRegexMatchesNewline->isChecked() && !options.text.isEmpty())
+            options.text.prepend(QStringLiteral("(?s)"));
+    }
 
     options.wrapAround = ui->checkBoxWrapAround->isChecked();
 

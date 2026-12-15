@@ -60,6 +60,7 @@ qt_add_executable(NotepadNext
 	ZoomEventWatcher.h
 	resources.qrc
 	scripts.qrc
+	stylesheets/DocumentTabStyles.qrc
 	ApplicationSettings.cpp
 	ColorPickerDelegate.cpp
 	ComboBoxDelegate.cpp
@@ -181,6 +182,8 @@ qt_add_executable(NotepadNext
 	docks/SearchResultsDock.ui
     widgets/EditorInfoStatusBar.cpp
 	widgets/EditorInfoStatusBar.h
+	widgets/EditorDockManager.cpp
+	widgets/EditorDockManager.h
 	widgets/FadingIndicator.cpp
 	widgets/FadingIndicator.h
 	widgets/QuickFindWidget.cpp
@@ -192,6 +195,7 @@ qt_add_executable(NotepadNext
 	ScintillaSorter.h ScintillaSorter.cpp
 	widgets/TabsQuickActionsBar.cpp
 	widgets/TabsQuickActionsBar.h
+		widgets/WrappingTabLayout.h
 	ShiftMiddleClickBlocker.h ShiftMiddleClickBlocker.cpp
 	ShiftWheelToHorizontalScrollFilter.h ShiftWheelToHorizontalScrollFilter.cpp
 

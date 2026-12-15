@@ -52,10 +52,12 @@ void SearchResultHighlighterDelegate::paint(QPainter *painter, const QStyleOptio
     int y = textRect.top() + (textRect.height() + fm.ascent() - fm.descent()) / 2;
     int x = textRect.left();
 
-    // Split the text
-    const QString before = text.left(start);
-    const QString match = text.mid(start, end - start);
-    const QString after = text.mid(end);
+    // Scintilla stores byte offsets. Keep those offsets for navigation and
+    // split the UTF-8 bytes before converting the visible line back to Qt text.
+    const auto bytes = text.toUtf8();
+    const QString before = QString::fromUtf8(bytes.left(start));
+    const QString match = QString::fromUtf8(bytes.mid(start, end - start));
+    const QString after = QString::fromUtf8(bytes.mid(end));
 
     // Draw 'before' text (normal)
     painter->setFont(opt.font);

@@ -71,9 +71,13 @@ private:
     int searchFlags() const;
     Sci_CharacterRange searchTarget(Sci_Position start, Sci_Position end);
     bool isRegexSearch() const;
+    bool repeatsEmptyMatch(Sci_Position position) const;
+    FindResult rememberMatch(FindResult result);
 
     ScintillaNext *editor = nullptr;
     FindOptions find_options;
+    Sci_Position emptyPosition = INVALID_POSITION;
+    FindOptions emptyOptions;
 };
 
 template<typename Func>
