@@ -27,6 +27,8 @@ Finder::Finder(ScintillaNext *editor) :
 
 void Finder::setEditor(ScintillaNext *editor)
 {
+    if (editor != this->editor)
+        emptyPosition = INVALID_POSITION;
     this->editor = editor;
 }
 
@@ -61,6 +63,22 @@ FindResult Finder::findNext()
     return findNextFrom(editor->selectionEnd());
 }
 
+bool Finder::repeatsEmptyMatch(Sci_Position position) const
+{
+    return position == emptyPosition && find_options.text == emptyOptions.text
+        && find_options.flags == emptyOptions.flags;
+}
+
+FindResult Finder::rememberMatch(FindResult result)
+{
+    emptyPosition = INVALID_POSITION;
+    if (result && result.range.cpMin == result.range.cpMax) {
+        emptyPosition = result.range.cpMin;
+        emptyOptions = find_options;
+    }
+    return result;
+}
+
 FindResult Finder::findNextFrom(Sci_Position startPos)
 {
     FindResult result;
@@ -70,18 +88,22 @@ FindResult Finder::findNextFrom(Sci_Position startPos)
 
     editor->setSearchFlags(searchFlags());
 
-    result.range = searchTarget(startPos, editor->length());
+    const bool advance = repeatsEmptyMatch(startPos);
+    if (!advance || startPos < editor->length())
+        result.range = searchTarget(advance ? editor->positionAfter(startPos) : startPos, editor->length());
 
     // Return the valid result, or if not wrap around, go ahead and return it anyways
     if (result || !find_options.wrapAround)
-        return result;
+        return rememberMatch(result);
 
     result.range = searchTarget(0, startPos);
+    if (advance && result.range.cpMin == startPos && result.range.cpMax == startPos)
+        return rememberMatch({});
 
     if (result)
         result.wrapped = true;
 
-    return result;
+    return rememberMatch(result);
 }
 
 FindResult Finder::findPrev()
@@ -96,18 +118,22 @@ FindResult Finder::findPrev()
     editor->setSearchFlags(searchFlags());
 
     // A target with start > end searches backwards.
-    result.range = searchTarget(startPos, 0);
+    const bool advance = repeatsEmptyMatch(startPos);
+    if (!advance || startPos > 0)
+        result.range = searchTarget(advance ? editor->positionBefore(startPos) : startPos, 0);
 
     // Return the valid result, or if not wrap around, go ahead and return it anyways
     if (result || !find_options.wrapAround)
-        return result;
+        return rememberMatch(result);
 
     result.range = searchTarget(editor->length(), startPos);
+    if (advance && result.range.cpMin == startPos && result.range.cpMax == startPos)
+        return rememberMatch({});
 
     if (result)
         result.wrapped = true;
 
-    return result;
+    return rememberMatch(result);
 }
 
 int Finder::count()
@@ -130,16 +156,19 @@ FindResult Finder::replaceSelectionIfMatch(const QString &replaceText)
 {
     FindResult result;
 
-    if (find_options.text.isEmpty())
+    if (find_options.text.isEmpty() || editor->readOnly())
         return result;
 
     const Sci_Position selectionStart = editor->selectionStart();
     const Sci_Position selectionEnd = editor->selectionEnd();
 
+    if (selectionStart == selectionEnd && !repeatsEmptyMatch(selectionStart))
+        return result;
+    editor->setSearchFlags(searchFlags());
     result.range = searchTarget(selectionStart, selectionEnd);
 
-    if (!result)
-        return result;
+    if (!result || result.range.cpMin != selectionStart || result.range.cpMax != selectionEnd)
+        return {};
 
     const QByteArray replacementText = replaceText.toUtf8();
 
@@ -155,51 +184,47 @@ FindResult Finder::replaceSelectionIfMatch(const QString &replaceText)
         static_cast<Sci_PositionCR>(editor->targetEnd())
     };
 
+    emptyPosition = selectionStart == selectionEnd ? result.range.cpMax : INVALID_POSITION;
     return result;
 }
 
 int Finder::replaceAll(const QString &replaceText)
 {
-    if (find_options.text.isEmpty())
+    if (find_options.text.isEmpty() || editor->readOnly())
         return 0;
 
-    const QByteArray searchText = find_options.text.toUtf8();
-    const QByteArray replacementText = replaceText.toUtf8();
-
-    Sci_TextToFind findText{
-        {0, static_cast<Sci_PositionCR>(editor->length())},
-        searchText.constData(),
-        {-1, -1}
-    };
-
+    emptyPosition = INVALID_POSITION;
     editor->setSearchFlags(searchFlags());
 
     UndoAction undoAction(editor);
 
     int total = 0;
 
-    // We intentionally use SCI_FINDTEXT here rather than forEachMatch().
-    //
-    // Replacing text changes the document length, so the search range has
-    // to be updated after every replacement.
-    while (editor->send(SCI_FINDTEXT, searchFlags(), reinterpret_cast<sptr_t>(&findText)) != INVALID_POSITION) {
-        const Sci_Position start = findText.chrgText.cpMin;
-        const Sci_Position end = findText.chrgText.cpMax;
+    if (isRegexSearch()) {
+        editor->forEachRegexMatch(find_options.text, [&](auto start, auto end, const auto &match) {
+            const auto bytes = SearchText::expand(replaceText, &match).toUtf8();
+            editor->setTargetRange(start, end);
+            const auto written = editor->replaceTarget(bytes.size(), bytes.constData());
+            if (written < 0)
+                return start - 1;
+            ++total;
+            return start + written;
+        }, {0, static_cast<Sci_PositionCR>(editor->length())});
+        return total;
+    }
 
-        editor->setTargetRange(start, end);
-
-        Sci_Position replacementLength;
-        if (isRegexSearch()) {
-            replacementLength= editor->replaceTargetRE(replacementText.length(), replacementText.constData());
-        }
-        else {
-            replacementLength = editor->replaceTarget(replacementText.length(), replacementText.constData());
-        }
-
-        // Continue searching after the replacement.
-        findText.chrg.cpMin = start + replacementLength;
-        findText.chrg.cpMax = editor->length();
-
+    const auto search = find_options.text.toUtf8();
+    const auto replacement = replaceText.toUtf8();
+    Sci_Position position = 0;
+    while (position < editor->length()) {
+        editor->setTargetRange(position, editor->length());
+        const auto start = editor->searchInTarget(search.size(), search.constData());
+        if (start == INVALID_POSITION || editor->targetEnd() <= start)
+            break;
+        const auto written = editor->replaceTarget(replacement.size(), replacement.constData());
+        if (written < 0)
+            break;
+        position = start + written;
         ++total;
     }
 

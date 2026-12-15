@@ -23,6 +23,7 @@
 #include "RangeAllocator.h"
 #include "ScintillaEdit.h"
 #include "FileEncoding.h"
+#include "SearchText.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -60,6 +61,9 @@ public:
 
     template<typename Func>
     void forEachMatchInRange(const QByteArray &byteArray, Func callback, Sci_CharacterRange range);
+
+    template<typename Func>
+    void forEachRegexMatch(const QString &pattern, Func callback, Sci_CharacterRange range);
 
     template<typename Func>
     void forEachLineInSelection(int selection, Func callback);
@@ -211,13 +215,60 @@ void ScintillaNext::forEachLineInSelection(int selection, Func callback)
 template<typename Func>
 void ScintillaNext::forEachMatchInRange(const QByteArray &text, Func callback, Sci_CharacterRange range)
 {
-    Sci_TextToFind ttf {range, text.constData(), {INVALID_POSITION, INVALID_POSITION}};
-    int flags = searchFlags();
+    if (text.isEmpty())
+        return;
+    if (searchFlags() & SCFIND_REGEXP) {
+        forEachRegexMatch(QString::fromUtf8(text), [&](auto start, auto end, const auto &) {
+            return callback(start, end);
+        }, range);
+        return;
+    }
 
-    while (send(SCI_FINDTEXT, flags, reinterpret_cast<sptr_t>(&ttf)) != INVALID_POSITION) {
-        if(ttf.chrgText.cpMin == ttf.chrgText.cpMax)
+    // SearchInTarget accepts an explicit length, including embedded NUL bytes.
+    const auto savedStart = targetStart();
+    const auto savedEnd = targetEnd();
+    while (range.cpMin < range.cpMax) {
+        setTargetRange(range.cpMin, range.cpMax);
+        if (searchInTarget(text.size(), text.constData()) == INVALID_POSITION)
             break;
-        ttf.chrg.cpMin = callback(ttf.chrgText.cpMin, ttf.chrgText.cpMax);
+        const auto next = callback(targetStart(), targetEnd());
+        if (next <= range.cpMin)
+            break;
+        range.cpMin = next;
+    }
+    setTargetRange(savedStart, savedEnd);
+}
+
+template<typename Func>
+void ScintillaNext::forEachRegexMatch(const QString &pattern, Func callback, Sci_CharacterRange range)
+{
+    const auto re = SearchText::expression(pattern, searchFlags() & SCFIND_MATCHCASE);
+    if (pattern.isEmpty() || !re.isValid())
+        return;
+
+    // Match an immutable snapshot. Qt advances past empty matches, including at EOF.
+    // The callback returns the byte position after the (possibly replaced) match.
+    const auto size = length();
+    const QString subject = size ? QString::fromUtf8(reinterpret_cast<const char *>(rangePointer(0, size)), size)
+                                 : QStringLiteral("");
+    qsizetype offset = countCodeUnits(0, range.cpMin);
+    const auto limit = range.cpMax == size ? subject.size() : countCodeUnits(0, range.cpMax);
+    Sci_Position position = range.cpMin;
+    auto matches = re.globalMatch(subject, offset);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        if (match.capturedEnd() > limit)
+            break;
+        const auto start = positionRelativeCodeUnits(position, match.capturedStart() - offset);
+        if (start < position)
+            break;
+        const auto end = positionRelativeCodeUnits(start, match.capturedLength());
+        if (end < start)
+            break;
+        position = callback(start, end, match);
+        if (position < start)
+            break;
+        offset = match.capturedEnd();
     }
 }
 

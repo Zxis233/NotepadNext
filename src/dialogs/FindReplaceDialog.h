@@ -98,6 +98,7 @@ private slots:
 
 private:
     QString findString() const;
+    QString replacementText() const;
     void performFind(SearchDirection direction);
     void prepareToPerformSearch(bool replace=false);
     void loadSettings();
