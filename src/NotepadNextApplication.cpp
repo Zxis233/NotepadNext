@@ -352,13 +352,9 @@ void NotepadNextApplication::setEditorLanguage(ScintillaNext *editor, const QStr
     // Not ideal this has to be manually emitted but it works since setILexer() is not widely used
     emit editor->lexerChanged();
 
-    // Dynamic properties can be used to skip part of the default initialization. The value in the
-    // property doesn't currently matter, but may be used at a later point.
-    bool skipTabs = editor->QObject::property("nn_skip_usetabs").isValid();
-    bool skipTabWidth = editor->QObject::property("nn_skip_tabwidth").isValid();
-
-    getLuaState()->setVariable("skip_tabs", skipTabs);
-    getLuaState()->setVariable("skip_tabwidth", skipTabWidth);
+    getLuaState()->setVariable("indent_style", editor->QObject::property("nn_indent_style").toString());
+    getLuaState()->setVariable("indent_size", editor->QObject::property("nn_indent_size").toString());
+    getLuaState()->setVariable("skip_tabwidth", editor->QObject::property("nn_skip_tabwidth").isValid());
 
     getLuaState()->execute("SetLanguage(languageName)");
     Theme::setEditorDark(editor, isDarkTheme());
@@ -377,7 +373,8 @@ QString NotepadNextApplication::detectLanguage(ScintillaNext *editor) const
     QString language_name = QStringLiteral("Text");
 
     if (editor->isFile()) {
-        language_name = detectLanguageFromExtension(editor->getFileInfo().suffix());
+        getLuaState()->setVariable("fileName", editor->getFileInfo().fileName());
+        language_name = getLuaState()->executeAndReturn<QString>("return DetectLanguageFromFileName(fileName)");
     }
 
     if (language_name == QStringLiteral("Text")) {
@@ -385,26 +382,6 @@ QString NotepadNextApplication::detectLanguage(ScintillaNext *editor) const
     }
 
     return language_name;
-}
-
-QString NotepadNextApplication::detectLanguageFromExtension(const QString &extension) const
-{
-    qInfo(Q_FUNC_INFO);
-
-    getLuaState()->setVariable("ext", extension);
-
-    return getLuaState()->executeAndReturn<QString>(R"(
-    for name, L in pairs(languages) do
-        if L.extensions then
-            for _, v in ipairs(L.extensions) do
-                if v == ext then
-                    return name
-                end
-            end
-        end
-    end
-    return "Text"
-    )");
 }
 
 QString NotepadNextApplication::detectLanguageFromContents(ScintillaNext *editor) const

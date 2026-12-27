@@ -61,16 +61,12 @@ void EditorConfigAppDecorator::doEditorConfig(ScintillaNext *editor)
                 qDebug() << setting.first << "=" << setting.second;
             }
 
-            if (settings.contains(QStringLiteral("indent_style"))) {
-                if (settings[QStringLiteral("indent_style")] == QStringLiteral("tab")) editor->setUseTabs(true);
-                else if (settings[QStringLiteral("indent_style")] == QStringLiteral("space")) editor->setUseTabs(false);
-
-                // Set a flag so that the tab/spaces won't get overridden
-                editor->QObject::setProperty("nn_skip_usetabs", "EditorConfig");
-            }
+            // Keep the file's preferences separate from the current language's requirements.
+            if (settings.contains(QStringLiteral("indent_style")))
+                editor->QObject::setProperty("nn_indent_style", settings[QStringLiteral("indent_style")]);
 
             if (settings.contains(QStringLiteral("indent_size")) && settings[QStringLiteral("indent_size")].toInt() > 0) {
-                editor->setIndent(settings[QStringLiteral("indent_size")].toInt());
+                editor->QObject::setProperty("nn_indent_size", settings[QStringLiteral("indent_size")].toInt());
             }
 
             if (settings.contains(QStringLiteral("tab_width")) && settings[QStringLiteral("tab_width")].toInt() > 0) {

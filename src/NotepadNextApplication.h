@@ -63,7 +63,6 @@ public:
     QStringList getLanguageKeywords(const QString &languageName) const;
 
     QString detectLanguage(ScintillaNext *editor) const;
-    QString detectLanguageFromExtension(const QString &extension) const;
     QString detectLanguageFromContents(ScintillaNext *editor) const;
 
     void sendInfoToPrimaryInstance();

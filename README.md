@@ -120,6 +120,14 @@ dragging outside the tab bar keeps the existing docking behavior. If many rows
 would occupy more than half an editor area, the tab bar scrolls vertically and
 keeps the selected tab visible.
 
+# Indentation
+
+The Tab key and automatic indentation on Enter use spaces by default. YAML
+always uses spaces. Makefiles (`Makefile`, `GNUmakefile`, `*.mk` and `*.mak`)
+use tabs for recipe indentation. These two language rules take precedence over
+`.editorconfig`'s `indent_style`. Other languages follow the project's explicit
+setting when present. Switching languages leaves existing text unchanged.
+
 # File encodings
 
 The **Encoding** menu supports UTF-8, UTF-8 BOM, UTF-16 LE/BE BOM, GBK,

@@ -4,6 +4,9 @@ L.lexer = "yaml"
 
 L.singleLineComment = "# "
 
+L.tabSettings = "spaces"
+L.caseInsensitiveExtensions = true
+
 L.extensions = {
 	"yml",
 	"yaml",

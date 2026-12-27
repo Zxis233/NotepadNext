@@ -2,6 +2,24 @@ function rgb(x)
     return ((x & 0xFF) << 16) | (x & 0xFF00) | ((x & 0xFF0000) >> 16)
 end
 
+function DetectLanguageFromFileName(fileName)
+    local ext = fileName:match("%.([^.]+)$")
+    for language, L in pairs(languages) do
+        if L.filenames and L.filenames[fileName:lower()] then
+            return language
+        end
+        if ext and L.extensions then
+            local suffix = L.caseInsensitiveExtensions and ext:lower() or ext
+            for _, v in ipairs(L.extensions) do
+                if v == suffix then
+                    return language
+                end
+            end
+        end
+    end
+    return "Text"
+end
+
 function DetectLanguageFromContents(contents)
     for name, L in pairs(languages) do
         if L.first_line then
@@ -79,12 +97,17 @@ end
 function SetLanguage(languageName)
     local L = languages[languageName]
 
-    if not skip_tabs then
-        editor.UseTabs = (L.tabSettings or "tabs") == "tabs"
-    end
-
     if not skip_tabwidth then
         editor.TabWidth = L.tabSize or 4
+    end
+
+    -- Syntax requirements take priority over a project's general indent style.
+    if L.tabSettings == "tabs" then
+        editor.UseTabs = true
+        editor.Indent = 0  -- Use a full tab stop for Makefile recipes.
+    else
+        editor.UseTabs = L.tabSettings ~= "spaces" and indent_style == "tab"
+        editor.Indent = tonumber(indent_size) or 0
     end
 
     editor.MarginWidthN[2] = L.disableFoldMargin and 0 or 16

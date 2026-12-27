@@ -4,6 +4,10 @@ L.lexer = "makefile"
 
 L.singleLineComment = "# "
 
+L.tabSettings = "tabs"
+L.filenames = { makefile = true, gnumakefile = true }
+L.caseInsensitiveExtensions = true
+
 L.extensions = {
 	"mak",
 	"mk",
