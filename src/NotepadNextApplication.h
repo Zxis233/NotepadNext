@@ -88,6 +88,7 @@ private:
     void loadSettings();
     void initializeTheme();
     void updateTheme();
+    void applyEditorSettings(ScintillaNext *editor, bool includeStyles) const;
 
     bool darkTheme = false;
     bool systemDarkTheme = false;

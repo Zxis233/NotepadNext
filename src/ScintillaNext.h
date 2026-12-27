@@ -22,6 +22,7 @@
 
 #include "RangeAllocator.h"
 #include "ScintillaEdit.h"
+#include "DocumentFormat.h"
 #include "FileEncoding.h"
 #include "SearchText.h"
 
@@ -71,6 +72,8 @@ public:
     void goToRange(const Sci_CharacterRange &range);
 
     QByteArray eolString() const;
+    const DocumentFormat &documentFormat();
+    bool needsFormatUpdate() const { return formatDirty; }
 
     bool lineIsEmpty(int line);
 
@@ -177,6 +180,7 @@ signals:
     void renamed();
 
     void lexerChanged();
+    void indentationConverted();
     void reloaded();
     void encodingChanged();
     void fileReadFailed(const QString &message);
@@ -191,6 +195,8 @@ private:
     FileEncoding::Type fileEncoding = FileEncoding::Utf8;
     FileEncoding::Type diskEncoding = FileEncoding::Utf8;
     bool detectedLegacyEncoding = false;
+    DocumentFormat format;
+    bool formatDirty = true;
     QString lastFileError;
     QFileInfo fileInfo;
     QDateTime modifiedTime;

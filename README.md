@@ -120,13 +120,27 @@ dragging outside the tab bar keeps the existing docking behavior. If many rows
 would occupy more than half an editor area, the tab bar scrolls vertically and
 keeps the selected tab visible.
 
-# Indentation
+# Indentation and line endings
 
-The Tab key and automatic indentation on Enter use spaces by default. YAML
-always uses spaces. Makefiles (`Makefile`, `GNUmakefile`, `*.mk` and `*.mak`)
-use tabs for recipe indentation. These two language rules take precedence over
-`.editorconfig`'s `indent_style`. Other languages follow the project's explicit
-setting when present. Switching languages leaves existing text unchanged.
+When opening or reloading a document, Notepad Next checks its existing
+indentation and line endings without changing the text.
+
+- YAML always uses spaces. Makefiles (`Makefile`, `GNUmakefile`, `*.mk` and
+  `*.mak`) use tabs for recipes. These rules take precedence over a project's
+  `.editorconfig` indentation style.
+- Explicit EditorConfig settings take precedence over detection. Otherwise,
+  Tab and automatic indentation follow a clear preference for tabs or the
+  common change in space indentation between lines. The fallback is four spaces.
+- Enter uses the most common line ending unless EditorConfig specifies one.
+  Documents without line endings use the configured or platform default.
+
+The status bar shows **Mixed indent** when nonblank lines use both styles
+or a prefix contains spaces before a tab. A few spaces after tabs, short of a
+full tab stop, count as alignment. **Mixed EOL** means the document contains
+more than one of CRLF, LF and CR. Hover over either field for counts and the
+current input mode. Click to choose a conversion for the whole document.
+Conversions preserve the other setting and can be undone. Editing refreshes
+the counts without switching the input mode as you type.
 
 # File encodings
 

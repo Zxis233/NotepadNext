@@ -94,7 +94,7 @@ function SetStyle(L)
     end
 end
 
-function SetLanguage(languageName)
+function SetIndentation(languageName)
     local L = languages[languageName]
 
     if not skip_tabwidth then
@@ -109,7 +109,11 @@ function SetLanguage(languageName)
         editor.UseTabs = L.tabSettings ~= "spaces" and indent_style == "tab"
         editor.Indent = tonumber(indent_size) or 0
     end
+end
 
+function SetLanguage(languageName)
+    local L = languages[languageName]
+    SetIndentation(languageName)
     editor.MarginWidthN[2] = L.disableFoldMargin and 0 or 16
 
     SetStyle(L)

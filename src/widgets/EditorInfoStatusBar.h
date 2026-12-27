@@ -21,6 +21,7 @@
 #define EDITORINFOSTATUSBAR_H
 
 #include <QStatusBar>
+#include <QTimer>
 
 #include "ScintillaTypes.h"
 
@@ -39,6 +40,7 @@ public:
     void refresh(ScintillaNext *editor);
 
 signals:
+    void customContextMenuRequestedForIndentLabel(const QPoint &pos);
     void customContextMenuRequestedForEOLLabel(const QPoint &pos);
 
 private slots:
@@ -49,7 +51,7 @@ private slots:
     void updateDocumentSize(ScintillaNext *editor);
     void updateSelectionInfo(ScintillaNext *editor);
     void updateLanguage(ScintillaNext *editor);
-    void updateEol(ScintillaNext *editor);
+    void updateFormat(ScintillaNext *editor);
     void updateEncoding(ScintillaNext *editor);
     void updateOverType(ScintillaNext *editor);
 
@@ -58,12 +60,15 @@ private:
     QLabel *docSize;
     QLabel *docPos;
     QLabel *unicodeType;
+    QLabel *indentFormat;
     QLabel *eolFormat;
     QLabel *overType;
 
     QMetaObject::Connection editorUiUpdated;
+    QMetaObject::Connection indentationConverted;
     QMetaObject::Connection documentLexerChanged;
     QMetaObject::Connection documentEncodingChanged;
+    QTimer formatTimer;
 };
 
 #endif // EDITORINFOSTATUSBAR_H

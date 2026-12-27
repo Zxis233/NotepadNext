@@ -40,6 +40,54 @@
   <context>
     <name>EditorInfoStatusBar</name>
     <message>
+      <source>Tabs (%1)</source>
+      <translation>制表符 (%1)</translation>
+    </message>
+    <message>
+      <source>Spaces (%1)</source>
+      <translation>空格 (%1)</translation>
+    </message>
+    <message>
+      <source>Mixed indent</source>
+      <translation>混合缩进</translation>
+    </message>
+    <message>
+      <source>Mixed EOL</source>
+      <translation>混合换行符</translation>
+    </message>
+    <message>
+      <source>New indentation: %1
+Space-indented lines: %L2
+Tab-indented lines: %L3
+Lines with spaces before tabs: %L4</source>
+      <translation>新缩进使用 %1
+空格缩进行数：%L2
+制表符缩进行数：%L3
+制表符前有空格的行数：%L4</translation>
+    </message>
+    <message>
+      <source>New lines: %1
+CRLF: %L2
+LF: %L3
+CR: %L4</source>
+      <translation>新换行使用 %1
+CRLF：%L2
+LF：%L3
+CR：%L4</translation>
+    </message>
+    <message>
+      <source>
+Click to convert indentation.</source>
+      <translation>
+点击选择缩进转换方式。</translation>
+    </message>
+    <message>
+      <source>
+Click to convert line endings.</source>
+      <translation>
+点击选择换行符转换方式。</translation>
+    </message>
+    <message>
       <location filename="../src/widgets/EditorInfoStatusBar.cpp"/>
       <source>%1 (auto)</source>
       <translation>%1（自动）</translation>
@@ -1099,7 +1147,7 @@
     </message>
     <message>
       <source>Convert Spaces to Indentation</source>
-      <translation>将空格转换为缩进</translation>
+      <translation>将缩进转换为制表符</translation>
     </message>
     <message>
       <location filename="../src/dialogs/MainWindow.ui" line="635"/>

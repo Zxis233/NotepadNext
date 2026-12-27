@@ -35,12 +35,21 @@ EditorInfoStatusBar::EditorInfoStatusBar(QMainWindow *window) :
     docPos = new StatusLabel(250);
     addPermanentWidget(docPos, 0);
 
-    eolFormat = new StatusLabel(100);
-    addPermanentWidget(eolFormat, 0);
-    eolFormat->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(qobject_cast<StatusLabel*>(eolFormat), &StatusLabel::customContextMenuRequested, this, [=, this](const QPoint &pos) {
-        emit customContextMenuRequestedForEOLLabel(eolFormat->mapToGlobal(pos));
-    });
+    auto addFormatLabel = [this](int width, auto menuRequested) {
+        auto label = new StatusLabel(width);
+        addPermanentWidget(label);
+        label->setCursor(Qt::PointingHandCursor);
+        label->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(label, &StatusLabel::customContextMenuRequested, this, [=, this](const QPoint &pos) {
+            (this->*menuRequested)(label->mapToGlobal(pos));
+        });
+        connect(label, &StatusLabel::clicked, this, [=, this]() {
+            (this->*menuRequested)(label->mapToGlobal(label->rect().topLeft()));
+        });
+        return label;
+    };
+    indentFormat = addFormatLabel(100, &EditorInfoStatusBar::customContextMenuRequestedForIndentLabel);
+    eolFormat = addFormatLabel(120, &EditorInfoStatusBar::customContextMenuRequestedForEOLLabel);
 
     unicodeType = new StatusLabel(125);
     addPermanentWidget(unicodeType, 0);
@@ -51,6 +60,11 @@ EditorInfoStatusBar::EditorInfoStatusBar(QMainWindow *window) :
     MainWindow *w = qobject_cast<MainWindow *>(window);
 
     connect(w, &MainWindow::editorActivated, this, &EditorInfoStatusBar::connectToEditor);
+    formatTimer.setSingleShot(true);
+    connect(&formatTimer, &QTimer::timeout, this, [this, w] {
+        if (auto editor = w->currentEditor())
+            updateFormat(editor);
+    });
 
     connect(qobject_cast<StatusLabel*>(overType), &StatusLabel::clicked, w, [=, this]() {
         ScintillaNext *editor = w->currentEditor();
@@ -64,7 +78,7 @@ void EditorInfoStatusBar::refresh(ScintillaNext *editor)
     updateDocumentSize(editor);
     updateSelectionInfo(editor);
     updateLanguage(editor);
-    updateEol(editor);
+    updateFormat(editor);
     updateEncoding(editor);
     updateOverType(editor);
 }
@@ -73,12 +87,19 @@ void EditorInfoStatusBar::connectToEditor(ScintillaNext *editor)
 {
     // Remove any previous connections
     disconnect(editorUiUpdated);
+    disconnect(indentationConverted);
     disconnect(documentLexerChanged);
     disconnect(documentEncodingChanged);
 
     // Connect to the new editor
     editorUiUpdated = connect(editor, &ScintillaNext::updateUi, this, &EditorInfoStatusBar::editorUpdated);
-    documentLexerChanged = connect(editor, &ScintillaNext::lexerChanged, this, [=, this]() { updateLanguage(editor); });
+    indentationConverted = connect(editor, &ScintillaNext::indentationConverted, this, [this, editor] {
+        updateFormat(editor);
+    });
+    documentLexerChanged = connect(editor, &ScintillaNext::lexerChanged, this, [this, editor] {
+        updateLanguage(editor);
+        updateFormat(editor);
+    });
     documentEncodingChanged = connect(editor, &ScintillaNext::encodingChanged, this, [this, editor]() { updateEncoding(editor); });
 
     refresh(editor);
@@ -90,6 +111,9 @@ void EditorInfoStatusBar::editorUpdated(Scintilla::Update updated)
 
     if (Scintilla::FlagSet(updated, Scintilla::Update::Text)) {
         updateDocumentSize(editor);
+        // Debounce the scan without changing input settings as the user types.
+        if (editor->needsFormatUpdate())
+            formatTimer.start(editor->length() > 4 * 1024 * 1024 ? 1000 : 350);
     }
 
     if (Scintilla::FlagSet(updated, Scintilla::Update::Text) || Scintilla::FlagSet(updated, Scintilla::Update::Selection)) {
@@ -132,20 +156,39 @@ void EditorInfoStatusBar::updateLanguage(ScintillaNext *editor)
 }
 
 
-void EditorInfoStatusBar::updateEol(ScintillaNext *editor)
+void EditorInfoStatusBar::updateFormat(ScintillaNext *editor)
 {
-    // No good way to keep these in sync with the Main Window menu items :(
+    formatTimer.stop();
+    if (editor->hasUnknownEncoding()) {
+        indentFormat->hide();
+        eolFormat->hide();
+        return;
+    }
+    indentFormat->show();
+    eolFormat->show();
+    const auto &format = editor->documentFormat();
+    const auto width = editor->indent() ? editor->indent() : editor->tabWidth();
+    const auto indent = editor->useTabs() ? tr("Tabs (%1)").arg(editor->tabWidth()) : tr("Spaces (%1)").arg(width);
+    indentFormat->setText(format.mixedIndentation(editor->tabWidth()) ? tr("Mixed indent") : indent);
+    indentFormat->setToolTip(tr("New indentation: %1\nSpace-indented lines: %L2\nTab-indented lines: %L3\nLines with spaces before tabs: %L4")
+        .arg(indent).arg(format.spaceLines).arg(format.tabLines).arg(format.irregularLines));
 
-    switch(editor->eOLMode()) {
-    case SC_EOL_CR:
-        eolFormat->setText(tr("Macintosh (CR)"));
-        break;
-    case SC_EOL_CRLF:
-        eolFormat->setText(tr("Windows (CR LF)"));
-        break;
-    case SC_EOL_LF:
-        eolFormat->setText(tr("Unix (LF)"));
-        break;
+    const auto eol = ScintillaNext::eolModeToString(editor->eOLMode()).toUpper();
+    if (format.mixedEols())
+        eolFormat->setText(tr("Mixed EOL"));
+    else {
+        // Undo can restore the original bytes without changing Enter's mode.
+        switch (format.eolMode == -1 ? editor->eOLMode() : format.eolMode) {
+        case SC_EOL_CR:   eolFormat->setText(tr("Macintosh (CR)")); break;
+        case SC_EOL_CRLF: eolFormat->setText(tr("Windows (CR LF)")); break;
+        case SC_EOL_LF:   eolFormat->setText(tr("Unix (LF)")); break;
+        }
+    }
+    eolFormat->setToolTip(tr("New lines: %1\nCRLF: %L2\nLF: %L3\nCR: %L4")
+        .arg(eol).arg(format.crlf).arg(format.lf).arg(format.cr));
+    if (!editor->readOnly()) {
+        indentFormat->setToolTip(indentFormat->toolTip() + tr("\nClick to convert indentation."));
+        eolFormat->setToolTip(eolFormat->toolTip() + tr("\nClick to convert line endings."));
     }
 }
 

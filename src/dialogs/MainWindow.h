@@ -107,7 +107,7 @@ public slots:
     void showFindReplaceDialog(int index);
 
     void updateFileStatusBasedUi(ScintillaNext *editor);
-    void updateEOLBasedUi(ScintillaNext *editor);
+    void updateFormatBasedUi(ScintillaNext *editor);
     void updateDocumentBasedUi(Scintilla::Update updated);
     void updateSelectionBasedUi(ScintillaNext *editor);
     void updateContentBasedUi(ScintillaNext *editor);

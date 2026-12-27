@@ -155,6 +155,13 @@ bool NotepadNextApplication::init()
 
     EditorConfigAppDecorator *ecad = new EditorConfigAppDecorator(this);
     ecad->setEnabled(true);
+    connect(editorManager, &EditorManager::editorCreated, this, [this](ScintillaNext *editor) {
+        const auto refreshIndentation = [this, editor] {
+            applyEditorSettings(editor, false);
+        };
+        connect(editor, &ScintillaNext::reloaded, this, refreshIndentation);
+        connect(editor, &ScintillaNext::indentationConverted, this, refreshIndentation);
+    });
     MarkerAppDecorator *mad = new MarkerAppDecorator(this);
     mad->setEnabled(true);
 
@@ -337,7 +344,6 @@ QStringList NotepadNextApplication::getLanguages() const
 void NotepadNextApplication::setEditorLanguage(ScintillaNext *editor, const QString &languageName) const
 {
     Theme::restoreEditorColors(editor);
-    LuaExtension::Instance().setEditor(editor);
 
     getLuaState()->setVariable("languageName", languageName);
     const QString lexer = getLuaState()->executeAndReturn<QString>("return languages[languageName].lexer");
@@ -349,15 +355,35 @@ void NotepadNextApplication::setEditorLanguage(ScintillaNext *editor, const QStr
     editor->setILexer((sptr_t) lexerInstance);
     editor->clearDocumentStyle(); // Remove all previous style information, setting the lexer does not guarantee styling information is cleared
 
-    // Not ideal this has to be manually emitted but it works since setILexer() is not widely used
-    emit editor->lexerChanged();
-
-    getLuaState()->setVariable("indent_style", editor->QObject::property("nn_indent_style").toString());
-    getLuaState()->setVariable("indent_size", editor->QObject::property("nn_indent_size").toString());
-    getLuaState()->setVariable("skip_tabwidth", editor->QObject::property("nn_skip_tabwidth").isValid());
-
-    getLuaState()->execute("SetLanguage(languageName)");
+    applyEditorSettings(editor, true);
     Theme::setEditorDark(editor, isDarkTheme());
+    emit editor->lexerChanged();
+}
+
+void NotepadNextApplication::applyEditorSettings(ScintillaNext *editor, bool includeStyles) const
+{
+    const auto &format = editor->documentFormat();
+    auto style = editor->QObject::property("nn_indent_style").toString();
+    auto size = editor->QObject::property("nn_indent_size").toString();
+    if (style.isEmpty() && format.prefersTabs())
+        style = QStringLiteral("tab");
+    if (size.isEmpty() && style != QStringLiteral("tab") && format.spaceWidth)
+        size = QString::number(format.spaceWidth);
+
+    LuaExtension::Instance().setEditor(editor);
+    getLuaState()->setVariable("languageName", editor->languageName);
+    getLuaState()->setVariable("indent_style", style);
+    getLuaState()->setVariable("indent_size", size);
+    getLuaState()->setVariable("skip_tabwidth", editor->QObject::property("nn_skip_tabwidth").isValid());
+    if (includeStyles)
+        getLuaState()->execute("SetLanguage(languageName)");
+    else
+        getLuaState()->execute("SetIndentation(languageName)");
+
+    // A monitored file may reload in the background. Keep the Lua console
+    // bound to the active document after configuring another editor.
+    if (window && window->currentEditor() && window->currentEditor() != editor)
+        LuaExtension::Instance().setEditor(window->currentEditor());
 }
 
 QStringList NotepadNextApplication::getLanguageKeywords(const QString &languageName) const

@@ -46,12 +46,21 @@ EditorConfigAppDecorator::EditorConfigAppDecorator(NotepadNextApplication *app)
 {
     EditorManager *manager = app->getEditorManager();
 
-    connect(manager, &EditorManager::editorCreated, this, &EditorConfigAppDecorator::doEditorConfig);
-    // TODO: on editor reload
+    connect(manager, &EditorManager::editorCreated, this, [this](ScintillaNext *editor) {
+        doEditorConfig(editor);
+        connect(editor, &ScintillaNext::reloaded, this, [this, editor] { doEditorConfig(editor); });
+        connect(editor, &ScintillaNext::renamed, this, [this, editor] { doEditorConfig(editor); });
+    });
 }
 
 void EditorConfigAppDecorator::doEditorConfig(ScintillaNext *editor)
 {
+    // Reload and Save As can both change the set of applicable rules.
+    disconnect(editor, &ScintillaNext::aboutToSave, this, nullptr);
+    editor->QObject::setProperty("nn_indent_style", {});
+    editor->QObject::setProperty("nn_indent_size", {});
+    editor->QObject::setProperty("nn_skip_tabwidth", {});
+
     if (this->isEnabled()) {
         if (editor->isFile()) {
             EditorConfigSettings settings = EditorConfig::getFileSettings(editor->getFilePath());
@@ -65,8 +74,10 @@ void EditorConfigAppDecorator::doEditorConfig(ScintillaNext *editor)
             if (settings.contains(QStringLiteral("indent_style")))
                 editor->QObject::setProperty("nn_indent_style", settings[QStringLiteral("indent_style")]);
 
-            if (settings.contains(QStringLiteral("indent_size")) && settings[QStringLiteral("indent_size")].toInt() > 0) {
-                editor->QObject::setProperty("nn_indent_size", settings[QStringLiteral("indent_size")].toInt());
+            if (settings.contains(QStringLiteral("indent_size"))) {
+                const auto size = settings[QStringLiteral("indent_size")];
+                if (size.toInt() > 0 || size == QStringLiteral("tab"))
+                    editor->QObject::setProperty("nn_indent_size", size);
             }
 
             if (settings.contains(QStringLiteral("tab_width")) && settings[QStringLiteral("tab_width")].toInt() > 0) {

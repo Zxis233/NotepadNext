@@ -95,6 +95,20 @@ ScintillaNext::ScintillaNext(QString name, QWidget *parent) :
     indicatorResources.disableRange(0, 7);
     indicatorResources.disableRange(INDICATOR_IME, INDICATOR_IME_MAX);
     indicatorResources.disableRange(INDICATOR_HISTORY_REVERTED_TO_ORIGIN_INSERTION, INDICATOR_HISTORY_REVERTED_TO_MODIFIED_DELETION);
+
+    connect(this, &ScintillaNext::modified, this, [this](Scintilla::ModificationFlags changes,
+            Scintilla::Position pos, Scintilla::Position count, Scintilla::Position lines, const QByteArray &text) {
+        if (formatDirty || (!Scintilla::FlagSet(changes, Scintilla::ModificationFlags::InsertText) &&
+                            !Scintilla::FlagSet(changes, Scintilla::ModificationFlags::DeleteText)))
+            return;
+
+        // A small edit past the first content byte cannot affect indentation.
+        // Check the bytes too: replacing CRLF with LF doesn't change line count.
+        if (lines == 0 && count <= 256 && text.size() == count && !text.contains('\r') && !text.contains('\n') &&
+            pos > lineIndentPosition(lineFromPosition(pos)))
+            return;
+        formatDirty = true;
+    });
 }
 
 ScintillaNext::~ScintillaNext()
@@ -179,6 +193,22 @@ int ScintillaNext::stringToEolMode(QString eolMode)
         return SC_EOL_LF;
     else
         return -1;
+}
+
+const DocumentFormat &ScintillaNext::documentFormat()
+{
+    if (formatDirty) {
+        // Reading across the gap would move it away from the user's caret.
+        const auto gap = gapPosition();
+        const auto size = length();
+        auto view = [this](sptr_t start, sptr_t count) {
+            return count ? QByteArrayView(reinterpret_cast<const char *>(rangePointer(start, count)), count)
+                         : QByteArrayView();
+        };
+        format = hasUnknownEncoding() ? DocumentFormat{} : DocumentFormat::detect(view(0, gap), view(gap, size - gap));
+        formatDirty = false;
+    }
+    return format;
 }
 
 int ScintillaNext::allocateIndicator(const QString &name)
@@ -479,6 +509,7 @@ void ScintillaNext::restoreEncoding(FileEncoding::Type encoding, FileEncoding::T
         return;
     fileEncoding = encoding;
     diskEncoding = savedEncoding;
+    formatDirty = true;
     detectedLegacyEncoding = detected && !unknown;
     if (unknown)
         setReadOnly(true);
@@ -779,6 +810,7 @@ void ScintillaNext::convertIndentation(bool toTabs)
         setTargetRange(start, end);
         replaceTarget(indentation.length(), indentation.constData());
     }
+    emit indentationConverted();
 }
 
 void ScintillaNext::removeDuplicateLines()
@@ -880,6 +912,7 @@ void ScintillaNext::replaceDocument(const QByteArray &contents, FileEncoding::Ty
     emptyUndoBuffer();
     setUndoCollection(true);
     fileEncoding = diskEncoding = encoding;
+    formatDirty = true;
     detectedLegacyEncoding = detected;
     setReadOnly(hasUnknownEncoding() || readOnly);
 }

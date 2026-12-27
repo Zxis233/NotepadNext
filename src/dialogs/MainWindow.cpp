@@ -1034,6 +1034,12 @@ MainWindow::MainWindow(NotepadNextApplication *app) :
     });
     connect(app->getSettings(), &ApplicationSettings::showToolBarChanged, ui->mainToolBar, &QToolBar::setVisible);
     connect(app->getSettings(), &ApplicationSettings::showStatusBarChanged, ui->statusBar, &QStatusBar::setVisible);
+    auto indentMenu = new QMenu(this);
+    indentMenu->addAction(ui->actionConvertIndentationToSpaces);
+    indentMenu->addAction(ui->actionConvertSpacesToIndentation);
+    connect(ui->statusBar, &EditorInfoStatusBar::customContextMenuRequestedForIndentLabel, this, [indentMenu](const QPoint &pos) {
+        indentMenu->popup(pos);
+    });
     connect(ui->statusBar, &EditorInfoStatusBar::customContextMenuRequestedForEOLLabel, this, [this](const QPoint &pos){
         ui->menuEOLConversion->popup(pos);
     });
@@ -1839,12 +1845,14 @@ void MainWindow::print()
 void MainWindow::convertEOLs(int eolMode)
 {
     ScintillaNext *editor = currentEditor();
+    if (!editor || editor->readOnly())
+        return;
 
     // TODO: does convertEOLs trigger SCN_MODIFIED notifications? If so can these be turned off to increase performance?
     editor->convertEOLs(eolMode);
     editor->setEOLMode(eolMode);
 
-    updateEOLBasedUi(editor);
+    updateFormatBasedUi(editor);
 
     // There's no simple Scintilla notification that the EOL mode has changed
     // So tell the status bar to refresh its info
@@ -1920,9 +1928,17 @@ bool MainWindow::isAnyUnsaved() const
     return false;
 }
 
-void MainWindow::updateEOLBasedUi(ScintillaNext *editor)
+void MainWindow::updateFormatBasedUi(ScintillaNext *editor)
 {
     qInfo(Q_FUNC_INFO);
+
+    const auto monitor = logMonitorFor(editor);
+    const bool editable = !editor->readOnly() && !(monitor && monitor->isEnabled());
+    ui->actionWindows->setEnabled(editable);
+    ui->actionUnix->setEnabled(editable);
+    ui->actionMacintosh->setEnabled(editable);
+    ui->actionConvertIndentationToSpaces->setEnabled(editable);
+    ui->actionConvertSpacesToIndentation->setEnabled(editable);
 
     switch(editor->eOLMode()) {
     case SC_EOL_CR:
@@ -1998,7 +2014,7 @@ void MainWindow::updateGui(ScintillaNext *editor)
 
     updateFileStatusBasedUi(editor);
     updateSaveStatusBasedUi(editor);
-    updateEOLBasedUi(editor);
+    updateFormatBasedUi(editor);
     updateEditorPositionBasedUi();
     updateSelectionBasedUi(editor);
     updateContentBasedUi(editor);
@@ -2416,6 +2432,8 @@ void MainWindow::addEditor(ScintillaNext *editor)
         if (editor == currentEditor()) {
             updateLogMonitoringUi(editor);
             updateEncodingBasedUi(editor);
+            updateFormatBasedUi(editor);
+            ui->statusBar->refresh(editor);
         }
     });
     connect(monitor, &LogMonitor::notice, this, [this, editor](const QString &message) {
@@ -2442,10 +2460,12 @@ void MainWindow::addEditor(ScintillaNext *editor)
     connect(editor, &ScintillaNext::fileReadFailed, this, [this](const QString &message) {
         QMessageBox::warning(this, tr("Error Reading File"), message);
     });
-    connect(editor, &ScintillaNext::renamed, this, [= ,this]() { detectLanguage(editor); });
     connect(editor, &ScintillaNext::renamed, this, [this, editor]() {
-        if (editor == currentEditor())
+        detectLanguage(editor);
+        if (editor == currentEditor()) {
             updateFileStatusBasedUi(editor);
+            updateFormatBasedUi(editor);
+        }
     });
     connect(editor, &ScintillaNext::updateUi, this, &MainWindow::updateDocumentBasedUi);
 

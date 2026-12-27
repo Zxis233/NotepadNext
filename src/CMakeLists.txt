@@ -3,6 +3,8 @@ qt_add_executable(NotepadNext
 	MACOSX_BUNDLE
 	ActionUtils.h
 	ApplicationSettings.h
+	DocumentFormat.h
+	DocumentFormat.cpp
 	FileEncoding.h
 	FileEncoding.cpp
 	FileEncodingHistory.h

@@ -62,4 +62,13 @@ if(NOTEPADNEXT_BUILD_SEARCH_TESTS)
     add_test(NAME SearchTextTests COMMAND SearchTextTests)
 endif()
 
+option(NOTEPADNEXT_BUILD_FORMAT_TESTS "Build indentation and line ending tests" OFF)
+if(NOTEPADNEXT_BUILD_FORMAT_TESTS)
+    enable_testing()
+    add_executable(DocumentFormatTests tests/indentation/DocumentFormatTests.cpp src/DocumentFormat.cpp)
+    target_include_directories(DocumentFormatTests PRIVATE src thirdparty/scintilla/include)
+    target_link_libraries(DocumentFormatTests PRIVATE Qt6::Core)
+    add_test(NAME DocumentFormatTests COMMAND DocumentFormatTests)
+endif()
+
 include(${CMAKE_SOURCE_DIR}/cmake/Packaging.cmake)
