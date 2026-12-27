@@ -144,14 +144,13 @@ bool FileEncoding::decode(const QByteArray &bytes, Type requested, QByteArray &u
             break;
         }
     }
-    QTextCodec *decoder = codec(detected);
-    if (!decoder) {
-        error = QObject::tr("The %1 codec is not available.").arg(name(detected));
-        return false;
-    }
-    QTextCodec::ConverterState state(QTextCodec::IgnoreHeader);
-    const QString text = decoder->toUnicode(bytes.constData() + offset, bytes.size() - offset, &state);
-    if (state.invalidChars || state.remainingChars) {
+    // Keep valid UTF-8 in its original storage. In particular, don't allocate
+    // a full UTF-16 string just to validate a large file and convert it back.
+    if (detected == Utf8 || detected == Utf8Bom) {
+        if (QByteArrayView(bytes).sliced(offset).isValidUtf8()) {
+            utf8 = offset ? bytes.sliced(offset) : bytes;
+            return true;
+        }
         if (requested == Auto && offset == 0) {
             detected = guessLegacyEncoding(bytes);
             if (detected == Unknown || !decodeLegacy(bytes, detected, utf8)) {
@@ -160,6 +159,17 @@ bool FileEncoding::decode(const QByteArray &bytes, Type requested, QByteArray &u
             }
             return true;
         }
+        error = QObject::tr("The file contains invalid or incomplete %1 data.").arg(name(detected));
+        return false;
+    }
+    QTextCodec *decoder = codec(detected);
+    if (!decoder) {
+        error = QObject::tr("The %1 codec is not available.").arg(name(detected));
+        return false;
+    }
+    QTextCodec::ConverterState state(QTextCodec::IgnoreHeader);
+    const QString text = decoder->toUnicode(bytes.constData() + offset, bytes.size() - offset, &state);
+    if (state.invalidChars || state.remainingChars) {
         error = QObject::tr("The file contains invalid or incomplete %1 data.").arg(name(detected));
         return false;
     }
@@ -173,6 +183,10 @@ bool FileEncoding::encode(const QByteArray &utf8, Type encoding, QByteArray &byt
     if (encoding == Unknown) {
         error = QObject::tr("Unknown encoding. Reopen the file with its original encoding before saving.");
         return false;
+    }
+    if ((encoding == Utf8 || encoding == Utf8Bom) && utf8.isValidUtf8()) {
+        bytes = encoding == Utf8 ? utf8 : bom(encoding) + utf8;
+        return true;
     }
     QTextCodec *encoder = codec(encoding);
     QTextCodec *utf8Codec = codec(Utf8);

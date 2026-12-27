@@ -268,7 +268,7 @@ ads::CDockAreaWidget *DockedEditor::currentDockArea() const
     return dockManager->focusedDockWidget() ? dockManager->focusedDockWidget()->dockAreaWidget() : latestDockArea;
 }
 
-void DockedEditor::addEditor(ScintillaNext *editor)
+void DockedEditor::addEditor(ScintillaNext *editor, int index)
 {
     qInfo(Q_FUNC_INFO);
 
@@ -331,7 +331,7 @@ void DockedEditor::addEditor(ScintillaNext *editor)
 
     connect(dockWidget, &ads::CDockWidget::closeRequested, this, &DockedEditor::dockWidgetCloseRequested);
 
-    latestDockArea = dockManager->addDockWidget(ads::CenterDockWidgetArea, dockWidget, currentDockArea());
+    latestDockArea = dockManager->addDockWidget(ads::CenterDockWidgetArea, dockWidget, currentDockArea(), index);
 
     updateTabTitles();
     emit editorAdded(editor);

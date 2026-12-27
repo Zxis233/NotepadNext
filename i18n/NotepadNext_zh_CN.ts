@@ -40,6 +40,14 @@
   <context>
     <name>EditorInfoStatusBar</name>
     <message>
+      <source>Large file · %1</source>
+      <translation>大文件 · %1</translation>
+    </message>
+    <message>
+      <source>Large file mode disables syntax highlighting, folding, word wrap, automatic highlighting and completion.</source>
+      <translation>大文件模式已暂停语法高亮、代码折叠、自动换行、自动高亮和自动补全。</translation>
+    </message>
+    <message>
       <source>Tabs (%1)</source>
       <translation>制表符 (%1)</translation>
     </message>
@@ -853,7 +861,42 @@ Click to convert line endings.</source>
     </message>
   </context>
   <context>
+    <name>LargeFileLoader</name>
+    <message>
+      <source>This file is too large for the editor's 32-bit text positions.</source>
+      <translation>文件过大，超出了编辑器的 32 位文本位置范围。</translation>
+    </message>
+    <message>
+      <source>The decoded text is too large for the editor's 32-bit text positions.</source>
+      <translation>解码后的文本过大，超出了编辑器的 32 位文本位置范围。</translation>
+    </message>
+    <message>
+      <source>The file changed while loading.</source>
+      <translation>文件在加载过程中发生了变化，请重新打开。</translation>
+    </message>
+    <message>
+      <source>Could not allocate the document.</source>
+      <translation>无法为文档分配内存。</translation>
+    </message>
+    <message>
+      <source>Could not load the document.</source>
+      <translation>无法加载文档。</translation>
+    </message>
+  </context>
+  <context>
     <name>MainWindow</name>
+    <message>
+      <source>Loading %1</source>
+      <translation>正在加载 %1</translation>
+    </message>
+    <message>
+      <source> (%1 waiting)</source>
+      <translation>（另有 %1 个文件等待加载）</translation>
+    </message>
+    <message>
+      <source>Cancel</source>
+      <translation>取消</translation>
+    </message>
     <message>
       <source>Log Monitoring</source>
       <translation>日志监视模式</translation>
@@ -2568,6 +2611,10 @@ Click to convert line endings.</source>
   </context>
   <context>
     <name>QuickFindWidget</name>
+    <message>
+      <source>Press Enter to search</source>
+      <translation>按回车查找</translation>
+    </message>
     <message>
       <location filename="../src/widgets/QuickFindWidget.ui" line="17"/>
       <source>Frame</source>

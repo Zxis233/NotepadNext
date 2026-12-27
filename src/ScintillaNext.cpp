@@ -155,6 +155,7 @@ ScintillaNext *ScintillaNext::fromFile(const QString &filePath, bool tryToCreate
     }
 
     editor->setFileInfo(filePath);
+    editor->largeFile = file.size() >= largeFileThreshold;
 
     return editor;
 }
@@ -168,6 +169,7 @@ ScintillaNext *ScintillaNext::fromSessionFile(const QString &filePath)
         return nullptr;
     }
     editor->setFileInfo(filePath);
+    editor->largeFile = file.size() >= largeFileThreshold;
     return editor;
 }
 
@@ -909,8 +911,38 @@ void ScintillaNext::replaceDocument(const QByteArray &contents, FileEncoding::Ty
     setCodePage(SC_CP_UTF8);
     clearAll();
     appendText(contents.size(), contents.constData());
+    initializeDocument(encoding, readOnly, detected);
+}
+
+bool ScintillaNext::attachLoadedDocument(sptr_t document, const QFileInfo &source, FileEncoding::Type encoding,
+                                         bool detected, const DocumentFormat &details)
+{
+    const QSignalBlocker blocker(this);
+    setStatus(SC_STATUS_OK);
+    setDocPointer(document);
+    // SetDocPointer takes its own reference, so release the loader's reference.
+    releaseDocument(document);
+    if (status() != SC_STATUS_OK || docPointer() != document)
+        return false;
+
+    setCodePage(SC_CP_UTF8);
+    initializeDocument(encoding, !source.isWritable(), detected);
+    largeFile = true;
+    format = details;
+    formatDirty = false;
+    // Keep the timestamp of the version we actually read.
+    fileInfo = source;
+    modifiedTime = source.lastModified();
+    name = source.fileName();
+    bufferType = BufferType::File;
+    return true;
+}
+
+void ScintillaNext::initializeDocument(FileEncoding::Type encoding, bool readOnly, bool detected)
+{
     emptyUndoBuffer();
     setUndoCollection(true);
+    setSavePoint();
     fileEncoding = diskEncoding = encoding;
     formatDirty = true;
     detectedLegacyEncoding = detected;

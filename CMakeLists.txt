@@ -45,6 +45,10 @@ qt_standard_project_setup()
 set(CPM_SOURCE_CACHE "${CMAKE_SOURCE_DIR}/.cpm-cache" CACHE PATH "CPM source cache directory")
 
 add_subdirectory(thirdparty)
+option(NOTEPADNEXT_BUILD_LARGE_FILE_TESTS "Build large-file GUI integration tests" OFF)
+if(NOTEPADNEXT_BUILD_LARGE_FILE_TESTS)
+    enable_testing()
+endif()
 add_subdirectory(src)
 
 option(NOTEPADNEXT_BUILD_TAB_TESTS "Build document tab layout tests" OFF)

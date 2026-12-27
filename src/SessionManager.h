@@ -23,6 +23,7 @@
 
 #include <QDir>
 #include <QSettings>
+#include <QVariantMap>
 
 
 class ScintillaNext;
@@ -49,6 +50,8 @@ public:
 
     void saveSession(MainWindow *window);
     void loadSession(MainWindow *window);
+    void finishPendingRestore(const QString &path, ScintillaNext *editor);
+    int pendingTabIndex(const QString &path) const;
 
     bool willFileGetStoredInSession(ScintillaNext *editor) const;
 
@@ -73,7 +76,14 @@ private:
 
     void storeEditorViewDetails(ScintillaNext *editor, QSettings &settings);
     void loadEditorViewDetails(ScintillaNext *editor, QSettings &settings);
+    void restoreView(ScintillaNext *editor, int firstLine, int position, const QVariantList &bookmarks);
 
+    struct PendingFile {
+        int index;
+        QVariantMap values;
+    };
+    QList<PendingFile> pendingFiles;
+    QString pendingActiveFile;
     NotepadNextApplication *app;
     SessionFileTypes fileTypes;
 };

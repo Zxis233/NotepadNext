@@ -160,10 +160,29 @@ void SessionManager::saveSession(MainWindow *window)
     settings.beginWriteArray("OpenedFiles");
 
     int index = 0;
+    auto pending = pendingFiles.cbegin();
+    const auto savePending = [&](bool all) {
+        if (!fileTypes.testFlag(SavedFile))
+            return;
+        // Preserve the original relative order even when autosave runs
+        // before the asynchronous session restore is complete.
+        while (pending != pendingFiles.cend() && (all || pending->index <= index)) {
+            const auto &entry = (pending++)->values;
+            const QString path = entry.value("FilePath").toString();
+            if (app->getEditorManager()->getEditorByFilePath(path))
+                continue;
+            if (path == pendingActiveFile)
+                currentEditorIndex = index;
+            settings.setArrayIndex(index++);
+            for (auto it = entry.cbegin(); it != entry.cend(); ++it)
+                settings.setValue(it.key(), it.value());
+        }
+    };
     for (const auto &editor : window->editors()) {
         SessionFileType editorType = determineType(editor);
 
         if (fileTypes.testFlag(editorType)) {
+            savePending(false);
             settings.setArrayIndex(index);
 
             if (editorType == SessionManager::SavedFile) {
@@ -179,7 +198,7 @@ void SessionManager::saveSession(MainWindow *window)
                 qWarning("Unknown SessionFileType %d", editorType);
             }
 
-            if (currentEditor == editor) {
+            if (currentEditor == editor && pendingActiveFile.isEmpty()) {
                 currentEditorIndex = index;
             }
 
@@ -187,6 +206,7 @@ void SessionManager::saveSession(MainWindow *window)
         }
     }
 
+    savePending(true);
     settings.endArray();
 
     settings.setValue("CurrentEditorIndex", currentEditorIndex);
@@ -210,6 +230,7 @@ void SessionManager::loadSession(MainWindow *window)
     // change from the last time it was saved then it means the settings were manually altered outside of the app,
     // which is non-standard behavior, so just load anything in the file
 
+    int tabIndex = 0;
     for (int index = 0; index < size; ++index) {
         settings.setArrayIndex(index);
 
@@ -219,6 +240,19 @@ void SessionManager::loadSession(MainWindow *window)
             const QString type = settings.value("Type").toString();
 
             if (type == QStringLiteral("File")) {
+                const QFileInfo file(settings.value("FilePath").toString());
+                if (file.isFile() && file.size() >= ScintillaNext::largeFileThreshold) {
+                    QVariantMap entry;
+                    for (const auto &key : settings.childKeys())
+                        entry.insert(key, settings.value(key));
+                    entry.insert("FilePath", file.absoluteFilePath());
+                    if (pendingTabIndex(file.absoluteFilePath()) != -1)
+                        continue;
+                    pendingFiles.append({tabIndex++, entry});
+                    if (currentEditorIndex == index)
+                        pendingActiveFile = file.absoluteFilePath();
+                    continue;
+                }
                 editor = loadFileDetails(settings);
             }
             else if (type == QStringLiteral("UnsavedFile")) {
@@ -232,7 +266,8 @@ void SessionManager::loadSession(MainWindow *window)
             }
 
             if (editor) {
-                 if (currentEditorIndex == index) {
+                ++tabIndex;
+                if (currentEditorIndex == index) {
                     currentEditor = editor;
                 }
             }
@@ -248,6 +283,43 @@ void SessionManager::loadSession(MainWindow *window)
 
     if (currentEditor) {
         window->switchToEditor(currentEditor);
+    }
+    for (const auto &pending : pendingFiles) {
+        const auto &entry = pending.values;
+        const auto path = entry.value("FilePath").toString();
+        const int value = entry.value("Encoding", FileEncoding::Auto).toInt();
+        const auto encoding = !FileEncoding::isValid(value) || entry.value("EncodingDetected").toBool()
+            ? FileEncoding::Auto : static_cast<FileEncoding::Type>(value);
+        window->queueLargeFile(path, encoding == FileEncoding::Utf8 ? FileEncoding::Auto : encoding,
+                               encoding == FileEncoding::Auto, path == pendingActiveFile);
+    }
+}
+
+int SessionManager::pendingTabIndex(const QString &path) const
+{
+    for (const auto &pending : pendingFiles)
+        if (QFileInfo(pending.values.value("FilePath").toString()) == QFileInfo(path))
+            return pending.index;
+    return -1;
+}
+
+void SessionManager::finishPendingRestore(const QString &path, ScintillaNext *editor)
+{
+    for (auto it = pendingFiles.begin(); it != pendingFiles.end(); ++it) {
+        if (it->values.value("FilePath").toString() != path)
+            continue;
+        const auto entry = it->values;
+        auto next = pendingFiles.erase(it);
+        if (!editor) {
+            for (; next != pendingFiles.end(); ++next)
+                --next->index;
+        }
+        if (pendingActiveFile == path)
+            pendingActiveFile.clear();
+        if (editor)
+            restoreView(editor, entry.value("FirstVisibleLine").toInt() - 1,
+                        entry.value("CurrentPosition").toInt(), entry.value("BookMarks").toList());
+        break;
     }
 }
 
@@ -449,15 +521,18 @@ void SessionManager::storeEditorViewDetails(ScintillaNext *editor, QSettings &se
 
 void SessionManager::loadEditorViewDetails(ScintillaNext *editor, QSettings &settings)
 {
-    const int firstVisibleLine = settings.value("FirstVisibleLine").toInt() - 1;
-    const int currentPosition = settings.value("CurrentPosition").toInt();
+    restoreView(editor, settings.value("FirstVisibleLine").toInt() - 1,
+                settings.value("CurrentPosition").toInt(), settings.value("BookMarks").toList());
+}
 
+void SessionManager::restoreView(ScintillaNext *editor, int firstVisibleLine, int currentPosition, const QVariantList &bookmarks)
+{
     editor->setFirstVisibleLine(firstVisibleLine);
     editor->setEmptySelection(currentPosition);
 
-    if (settings.contains("BookMarks"))
+    if (!bookmarks.isEmpty())
     {
-        QList<int> bookMarkedLines = QVariantListToQList(settings.value("BookMarks").toList()); // just using .value<QList<int>>() does not work...possibly a Qt bug?
+        QList<int> bookMarkedLines = QVariantListToQList(bookmarks);
 
         BookMarkDecorator *decorator = editor->findChild<BookMarkDecorator*>(QString(), Qt::FindDirectChildrenOnly);
         if (decorator != Q_NULLPTR) {

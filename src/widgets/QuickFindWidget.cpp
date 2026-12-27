@@ -117,6 +117,14 @@ void QuickFindWidget::performNewSearch()
     clearCachedMatches();
     ui->lblInfo->hide();
 
+    // Avoid collecting and painting millions of matches on each keystroke.
+    if (editor->largeFileMode()) {
+        setSearchContextColorGood();
+        ui->lblInfo->setText(tr("Press Enter to search"));
+        ui->lblInfo->setVisible(!searchText().isEmpty());
+        return;
+    }
+
     // Early out
     if (searchText().isEmpty()) {
         setSearchContextColorGood();
@@ -314,6 +322,23 @@ void QuickFindWidget::focusOut()
 
 void QuickFindWidget::returnPressed()
 {
+    if (editor->largeFileMode()) {
+        if (searchText().isEmpty())
+            return;
+        prepareSearch();
+        const auto match = (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
+            ? finder->findPrev() : finder->findNext();
+        ui->lblInfo->hide();
+        if (match) {
+            setSearchContextColorGood();
+            editor->goToRange(match.range);
+            if (match.wrapped)
+                showWrapIndicator();
+        }
+        else
+            setSearchContextColorBad();
+        return;
+    }
     if (QGuiApplication::keyboardModifiers() & Qt::ShiftModifier) {
         navigateToPrevMatch();
     }

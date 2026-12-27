@@ -135,6 +135,10 @@ public:
     bool hasUnknownEncoding() const { return diskEncoding == FileEncoding::Unknown; }
     bool hasDetachedPreview() const;
     bool encodingWasDetected() const { return detectedLegacyEncoding; }
+    static constexpr qint64 largeFileThreshold = 20 * 1024 * 1024;
+    bool largeFileMode() const { return largeFile; }
+    bool attachLoadedDocument(sptr_t document, const QFileInfo &source, FileEncoding::Type encoding,
+                              bool detected, const DocumentFormat &details);
     void setEncoding(FileEncoding::Type encoding);
     void restoreEncoding(FileEncoding::Type encoding, FileEncoding::Type savedEncoding, bool detected);
     bool reloadFromDisk();
@@ -195,6 +199,7 @@ private:
     FileEncoding::Type fileEncoding = FileEncoding::Utf8;
     FileEncoding::Type diskEncoding = FileEncoding::Utf8;
     bool detectedLegacyEncoding = false;
+    bool largeFile = false;
     DocumentFormat format;
     bool formatDirty = true;
     QString lastFileError;
@@ -206,6 +211,7 @@ private:
 
     bool readFromDisk(QFile &file, FileEncoding::Type encoding=FileEncoding::Auto, bool sessionSnapshot=false);
     void replaceDocument(const QByteArray &contents, FileEncoding::Type encoding, bool readOnly, bool detected);
+    void initializeDocument(FileEncoding::Type encoding, bool readOnly, bool detected);
     void confirmSavedEncoding();
     QDateTime fileTimestamp();
     void updateTimestamp();

@@ -84,7 +84,8 @@ EditorManager::EditorManager(ApplicationSettings *settings, QObject *parent)
     connect(settings, &ApplicationSettings::wordWrapChanged, this, [=, this](bool b) {
         if (b) {
             for (auto &editor : getEditors()) {
-                editor->setWrapMode(SC_WRAP_WORD);
+                if (!editor->largeFileMode())
+                    editor->setWrapMode(SC_WRAP_WORD);
             }
         }
         else {
@@ -361,7 +362,7 @@ void EditorManager::setupEditor(ScintillaNext *editor)
     editor->setViewEOL(settings->showEndOfLine());
     editor->setWrapVisualFlags(settings->showWrapSymbol() ? SC_WRAPVISUALFLAG_END : SC_WRAPVISUALFLAG_NONE);
     editor->setIndentationGuides(settings->showIndentGuide() ? SC_IV_LOOKBOTH : SC_IV_NONE);
-    editor->setWrapMode(settings->wordWrap() ? SC_WRAP_WORD : SC_WRAP_NONE);
+    editor->setWrapMode(!editor->largeFileMode() && settings->wordWrap() ? SC_WRAP_WORD : SC_WRAP_NONE);
 
     const auto applyEol = [this, editor, platformDefault = editor->eOLMode()] {
         int mode = editor->documentFormat().eolMode;
@@ -377,15 +378,6 @@ void EditorManager::setupEditor(ScintillaNext *editor)
     });
 
     // Decorators
-    SmartHighlighter *s = new SmartHighlighter(editor);
-    s->setEnabled(true);
-
-    HighlightedScrollBarDecorator *h = new HighlightedScrollBarDecorator(editor);
-    h->setEnabled(true);
-
-    BraceMatch *b = new BraceMatch(editor);
-    b->setEnabled(true);
-
     LineNumbers *l = new LineNumbers(editor);
     l->setEnabled(settings->showLineNumbers());
 
@@ -398,14 +390,29 @@ void EditorManager::setupEditor(ScintillaNext *editor)
     AutoIndentation *ai = new AutoIndentation(editor);
     ai->setEnabled(true);
 
+    BookMarkDecorator *bm = new BookMarkDecorator(editor);
+    bm->setEnabled(true);
+
+    if (editor->largeFileMode()) {
+        editor->setAutomaticFold(0);
+        editor->setMarginWidthN(2, 0);
+        return;
+    }
+
+    SmartHighlighter *s = new SmartHighlighter(editor);
+    s->setEnabled(true);
+
+    HighlightedScrollBarDecorator *h = new HighlightedScrollBarDecorator(editor);
+    h->setEnabled(true);
+
+    BraceMatch *b = new BraceMatch(editor);
+    b->setEnabled(true);
+
     AutoCompletion *ac = new AutoCompletion(editor);
     ac->setEnabled(settings->autoCompletion());
 
     URLFinder *uf = new URLFinder(editor);
     uf->setEnabled(settings->urlHighlighting());
-
-    BookMarkDecorator *bm = new BookMarkDecorator(editor);
-    bm->setEnabled(true);
 
     new HTMLAutoCompleteDecorator(editor);
 }

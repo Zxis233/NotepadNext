@@ -142,6 +142,28 @@ current input mode. Click to choose a conversion for the whole document.
 Conversions preserve the other setting and can be undone. Editing refreshes
 the counts without switching the input mode as you type.
 
+# Large files
+
+Opening a file of **20 MiB or more** automatically enables large file mode
+for that tab. A progress bar above the tabs lets you cancel the current load.
+Large files load one at a time. You can edit another document while waiting.
+The new tab appears only when the entire document is ready. A change in file
+size or modification time during loading causes the result to be discarded.
+
+The status bar identifies large files. Editing, undo, saving, bookmarks,
+encoding detection and indentation rules remain available. To reduce memory
+and CPU use, these tabs skip syntax highlighting, folding, word wrap,
+automatic completion, URL and selection highlighting, brace matching and
+scrollbar highlights. In Quick Find, press **Enter** or **Shift+Enter** to
+search forward or backward. Other tabs keep their usual settings.
+
+Opening a saved file during session restore also uses background loading.
+Restoring unsaved snapshots, reloading an existing tab, reopening with a
+different encoding, log monitoring and saving remain synchronous. The editor
+keeps the whole document in memory. Very long lines, regular expressions
+and whole-document operations can still be expensive. Files or decoded text
+approaching 2 GiB are limited by the editor's signed 32-bit positions.
+
 # File encodings
 
 The **Encoding** menu supports UTF-8, UTF-8 BOM, UTF-16 LE/BE BOM, GBK,

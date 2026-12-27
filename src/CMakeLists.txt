@@ -1,10 +1,10 @@
-qt_add_executable(NotepadNext
-	WIN32
-	MACOSX_BUNDLE
+set(NOTEPADNEXT_SOURCES
 	ActionUtils.h
 	ApplicationSettings.h
 	DocumentFormat.h
 	DocumentFormat.cpp
+	LargeFileLoader.h
+	LargeFileLoader.cpp
 	FileEncoding.h
 	FileEncoding.cpp
 	FileEncodingHistory.h
@@ -88,7 +88,6 @@ qt_add_executable(NotepadNext
 	MacroRecorder.cpp
 	MacroStep.cpp
 	MacroStepTableModel.cpp
-	main.cpp
 	NotepadNextApplication.cpp
 	NppImporter.cpp
 	QRegexSearch.cpp
@@ -203,6 +202,8 @@ qt_add_executable(NotepadNext
 
 )
 
+qt_add_executable(NotepadNext WIN32 MACOSX_BUNDLE main.cpp ${NOTEPADNEXT_SOURCES})
+
 set_target_properties(NotepadNext PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/deploy/macos/info.plist
 )
@@ -275,3 +276,13 @@ target_compile_definitions(NotepadNext
         APP_COPYRIGHT="${APP_COPYRIGHT}"
         APP_DISTRIBUTION="${APP_DISTRIBUTION}"
 )
+
+if(NOTEPADNEXT_BUILD_LARGE_FILE_TESTS)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(LargeFileTests ../tests/largefile/LargeFileTests.cpp ${NOTEPADNEXT_SOURCES})
+    target_include_directories(LargeFileTests PRIVATE $<TARGET_PROPERTY:NotepadNext,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(LargeFileTests PRIVATE $<TARGET_PROPERTY:NotepadNext,COMPILE_DEFINITIONS>)
+    target_link_libraries(LargeFileTests PRIVATE $<TARGET_PROPERTY:NotepadNext,LINK_LIBRARIES> Qt6::Test)
+    add_test(NAME LargeFileTests COMMAND LargeFileTests)
+    set_tests_properties(LargeFileTests PROPERTIES TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

@@ -59,7 +59,7 @@ public:
     void splitToBottom(ScintillaNext *editor);
 
 public slots:
-    void addEditor(ScintillaNext *editor);
+    void addEditor(ScintillaNext *editor, int index = -1);
 
 private slots:
     void dockWidgetCloseRequested();

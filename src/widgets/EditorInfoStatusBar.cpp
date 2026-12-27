@@ -152,7 +152,10 @@ void EditorInfoStatusBar::updateSelectionInfo(ScintillaNext *editor)
 
 void EditorInfoStatusBar::updateLanguage(ScintillaNext *editor)
 {
-    docType->setText(editor->languageName);
+    docType->setText(editor->largeFileMode() ? tr("Large file · %1").arg(editor->languageName) : editor->languageName);
+    docType->setToolTip(editor->largeFileMode()
+        ? tr("Large file mode disables syntax highlighting, folding, word wrap, automatic highlighting and completion.")
+        : QString());
 }
 
 

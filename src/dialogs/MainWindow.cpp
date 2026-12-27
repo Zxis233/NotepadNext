@@ -22,6 +22,7 @@
 #include "DefaultDirectoryManager.h"
 #include "MarkerAppDecorator.h"
 #include "LogMonitor.h"
+#include "LargeFileLoader.h"
 #include "ScintillaSorter.h"
 #include "URLFinder.h"
 #include "SessionManager.h"
@@ -35,6 +36,7 @@
 #include <QStandardPaths>
 #include <QWindow>
 #include <QPushButton>
+#include <QProgressBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QLabel>
@@ -280,6 +282,7 @@ MainWindow::MainWindow(NotepadNextApplication *app) :
     connect(ui->actionMacintosh, &QAction::triggered, this, handleEolTrigger);
 
     setupEncodingMenu();
+    setupFileLoading();
 
 
     connectEditorAction(ui->actionUpperCase, &ScintillaNext::upperCase);
@@ -1197,6 +1200,8 @@ ScintillaNext *MainWindow::getInitialEditor()
 {
     if (editorCount() == 1) {
         ScintillaNext *editor = currentEditor();
+        if (!editor)
+            return nullptr;
 
         // If the editor:
         //   is a temporary file
@@ -1222,7 +1227,8 @@ void MainWindow::openFileList(const QStringList &fileNames)
         return;
 
     QList<ScintillaNext *> openedEditors;
-    ScintillaNext *initialEditor = getInitialEditor();
+    QPointer<ScintillaNext> initialEditor = getInitialEditor();
+    QString lastPending;
 
     for (const QString &filePath : fileNames) {
         qInfo("%s", qUtf8Printable(filePath));
@@ -1233,6 +1239,14 @@ void MainWindow::openFileList(const QStringList &fileNames)
         if (editor == Q_NULLPTR) {
             QFileInfo fileInfo(filePath);
 
+            if (fileLoader->contains(filePath) ||
+                (fileInfo.isFile() && fileInfo.size() >= ScintillaNext::largeFileThreshold)) {
+                lastPending = fileInfo.absoluteFilePath();
+                queueLargeFile(lastPending, FileEncoding::Auto, true, false);
+                if (!initialEditor)
+                    initialEditor = getInitialEditor();
+                continue;
+            }
             if (!fileInfo.isFile()) {
                 auto reply = QMessageBox::question(this, tr("Create File"), tr("<b>%1</b> does not exist. Do you want to create it?").arg(filePath));
 
@@ -1254,6 +1268,7 @@ void MainWindow::openFileList(const QStringList &fileNames)
 
         if (editor) {
             openedEditors.append(editor);
+            lastPending.clear();
         }
     }
 
@@ -1265,7 +1280,115 @@ void MainWindow::openFileList(const QStringList &fileNames)
             initialEditor->close();
         }
     }
+    if (!openedEditors.isEmpty() || !lastPending.isEmpty()) {
+        activatePath = lastPending;
+        activateFrom = currentEditor();
+    }
+}
 
+void MainWindow::setupFileLoading()
+{
+    fileLoader = new LargeFileLoader(this);
+    auto *bar = new QWidget(centralWidget());
+    bar->setObjectName(QStringLiteral("fileLoading"));
+    auto *row = new QHBoxLayout(bar);
+    row->setContentsMargins(8, 4, 8, 4);
+    auto *label = new QLabel(bar);
+    label->setTextFormat(Qt::PlainText);
+    label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto *meter = new QProgressBar(bar);
+    meter->setRange(0, 100);
+    auto *cancel = new QPushButton(tr("Cancel"), bar);
+    cancel->setObjectName(QStringLiteral("cancelFileLoading"));
+    row->addWidget(label, 1);
+    row->addWidget(meter);
+    row->addWidget(cancel);
+    bar->hide();
+    static_cast<QVBoxLayout *>(centralWidget()->layout())->insertWidget(0, bar);
+    connect(cancel, &QPushButton::clicked, fileLoader, &LargeFileLoader::cancel);
+    connect(fileLoader, &LargeFileLoader::progress, this, [=, this](const QString &path, int percent, int queued) {
+        bar->setVisible(!path.isEmpty());
+        label->setText(tr("Loading %1").arg(QFileInfo(path).fileName()) +
+                       (queued ? tr(" (%1 waiting)").arg(queued) : QString()));
+        label->setToolTip(path);
+        meter->setValue(percent);
+    });
+    connect(fileLoader, &LargeFileLoader::completed, this, &MainWindow::finishFileLoading);
+}
+
+void MainWindow::queueLargeFile(const QString &path, FileEncoding::Type encoding, bool useHistory, bool activate)
+{
+    // At startup there might not be any tab to interact with yet. Remember
+    // its identity so a new tab created by the user is never auto-closed.
+    if (!editorCount())
+        newFile();
+    if (auto initial = getInitialEditor())
+        loadingInitial = initial;
+    if (activate) {
+        activatePath = QFileInfo(path).absoluteFilePath();
+        activateFrom = currentEditor();
+    }
+    fileLoader->enqueue(path, encoding, useHistory);
+}
+
+void MainWindow::goToFileLine(const QString &path, int line)
+{
+    if (auto editor = app->getEditorManager()->getEditorByFilePath(path))
+        editor->gotoLine(line);
+    else if (fileLoader->contains(path)) {
+        jumpPath = QFileInfo(path).absoluteFilePath();
+        jumpLine = line;
+    }
+}
+
+void MainWindow::finishFileLoading(const QString &path, ScintillaNext *editor, const QString &error)
+{
+    const bool requested = !activatePath.isEmpty() && QFileInfo(activatePath) == QFileInfo(path);
+    const bool jump = !jumpPath.isEmpty() && QFileInfo(jumpPath) == QFileInfo(path);
+    QPointer<ScintillaNext> previous = currentEditor();
+    QPointer<ScintillaNext> initial = loadingInitial && loadingInitial == getInitialEditor() ? loadingInitial.data() : nullptr;
+    const bool editingInitial = loadingInitial && previous == loadingInitial && !initial;
+    const bool activate = !previous || (requested && previous == activateFrom && !editingInitial);
+    if (requested) {
+        activatePath.clear();
+        activateFrom.clear();
+    }
+    if (jump)
+        jumpPath.clear();
+
+    auto manager = app->getEditorManager();
+    if (editor) {
+        // A Save As may have claimed this path while a read was in flight.
+        if (auto existing = manager->getEditorByFilePath(path)) {
+            delete editor;
+            editor = existing;
+        }
+        else {
+            manager->manageEditor(editor);
+        }
+    }
+    app->getSessionManager()->finishPendingRestore(path, editor);
+    if (editor) {
+        if (jump)
+            editor->gotoLine(jumpLine);
+        if (activate || initial)
+            switchToEditor(editor);
+        else if (previous)
+            switchToEditor(previous);
+        if (initial) {
+            if (!activatePath.isEmpty() && (!activateFrom || activateFrom == initial))
+                activateFrom = editor;
+            loadingInitial.clear();
+            initial->close();
+        }
+    }
+    else if (!error.isEmpty()) {
+        auto *message = new QMessageBox(QMessageBox::Warning, tr("Error Reading File"),
+                                        path + QLatin1Char('\n') + error, QMessageBox::Ok, this);
+        message->setTextFormat(Qt::PlainText);
+        message->setAttribute(Qt::WA_DeleteOnClose);
+        message->show();
+    }
 }
 
 bool MainWindow::checkEditorsBeforeClose(const QVector<ScintillaNext *> &editors)
@@ -1989,6 +2112,18 @@ void MainWindow::updateLanguageBasedUi(ScintillaNext *editor)
 {
     qInfo(Q_FUNC_INFO);
 
+    const bool full = !editor->largeFileMode();
+    ui->actionWordWrap->setEnabled(full);
+    ui->actionFoldAll->setEnabled(full);
+    ui->actionUnfoldAll->setEnabled(full);
+    ui->actionFoldAllExceptSelected->setEnabled(full);
+    ui->actionUnfoldAllExceptSelected->setEnabled(full);
+    ui->menuFold_Level->setEnabled(full);
+    ui->menuUnfold_Level->setEnabled(full);
+    for (auto menu : {ui->menuFold_Level, ui->menuUnfold_Level})
+        for (auto action : menu->actions())
+            action->setEnabled(full);
+
     const QString language_name = editor->languageName;
 
     for (QAction *action : languageActionGroup->actions()) {
@@ -2530,7 +2665,9 @@ void MainWindow::addEditor(ScintillaNext *editor)
     });
 
     // The editor has been entirely configured at this point, so add it to the docked editor
-    dockedEditor->addEditor(editor);
+    const int index = editor->largeFileMode() && editor->isFile()
+        ? app->getSessionManager()->pendingTabIndex(editor->getFilePath()) : -1;
+    dockedEditor->addEditor(editor, index);
 }
 
 void MainWindow::checkForUpdates(bool silent)
@@ -2628,6 +2765,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
 
+    fileLoader->stop();
     emit aboutToClose();
 
     event->accept();

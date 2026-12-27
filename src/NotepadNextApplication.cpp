@@ -209,12 +209,7 @@ bool NotepadNextApplication::init()
 
     if (parser.isSet("n") && parser.positionalArguments().length() > 0) {
         QString firstFile = parser.positionalArguments()[0];
-        ScintillaNext *editor = editorManager->getEditorByFilePath(toLocalFileName(firstFile));
-
-        if (editor) {
-            int n = parser.value("n").toInt();
-            editor->gotoLine(n - 1);
-        }
+        window->goToFileLine(toLocalFileName(firstFile), parser.value("n").toInt() - 1);
     }
 
     // If the window does not have any editors (meaning the no files were
@@ -351,11 +346,14 @@ void NotepadNextApplication::setEditorLanguage(ScintillaNext *editor, const QStr
     editor->languageName = languageName;
     editor->languageSingleLineComment = getLuaState()->executeAndReturn<QString>("return languages[languageName].singleLineComment or \"\"").toUtf8();
 
-    auto lexerInstance = CreateLexer(lexer.toLatin1().constData());
-    editor->setILexer((sptr_t) lexerInstance);
-    editor->clearDocumentStyle(); // Remove all previous style information, setting the lexer does not guarantee styling information is cleared
+    if (!editor->largeFileMode()) {
+        auto lexerInstance = CreateLexer(lexer.toLatin1().constData());
+        editor->setILexer((sptr_t) lexerInstance);
+        editor->clearDocumentStyle();
+    }
 
-    applyEditorSettings(editor, true);
+    // Keep language-specific comments and indentation even without a lexer.
+    applyEditorSettings(editor, !editor->largeFileMode());
     Theme::setEditorDark(editor, isDarkTheme());
     emit editor->lexerChanged();
 }
@@ -469,6 +467,8 @@ void NotepadNextApplication::receiveInfoFromSecondaryInstance(quint32 instanceId
     parseCommandLine(parser, args);
 
     openFiles(parser.positionalArguments());
+    if (parser.isSet("n") && !parser.positionalArguments().isEmpty())
+        window->goToFileLine(toLocalFileName(parser.positionalArguments().first()), parser.value("n").toInt() - 1);
 }
 
 bool NotepadNextApplication::isRunningAsAdmin() const

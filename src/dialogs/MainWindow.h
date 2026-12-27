@@ -45,6 +45,7 @@ class ShiftWheelToHorizontalScrollFilter;
 class Converter;
 class DefaultDirectoryManager;
 class TabsQuickActionsBar;
+class LargeFileLoader;
 
 class MainWindow : public QMainWindow
 {
@@ -61,6 +62,8 @@ public:
     int editorCount() const;
     QVector<ScintillaNext *> editors() const;
     DockedEditor *getDockedEditor() const { return dockedEditor; }
+    void queueLargeFile(const QString &path, FileEncoding::Type encoding, bool useHistory, bool activate);
+    void goToFileLine(const QString &path, int line);
 
 public slots:
     void newFile();
@@ -208,6 +211,14 @@ private:
     QActionGroup *encodingActionGroup = nullptr;
     QMenu *reopenEncodingMenu = nullptr;
     QWidget *encodingWarning = nullptr;
+    LargeFileLoader *fileLoader = nullptr;
+    QString activatePath;
+    QPointer<ScintillaNext> activateFrom;
+    QPointer<ScintillaNext> loadingInitial;
+    QString jumpPath;
+    int jumpLine = 0;
+    void setupFileLoading();
+    void finishFileLoading(const QString &path, ScintillaNext *editor, const QString &error);
 
     TabsQuickActionsBar *tabsQuickActionsBar = Q_NULLPTR;
 
