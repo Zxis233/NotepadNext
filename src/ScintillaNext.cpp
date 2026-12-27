@@ -465,21 +465,34 @@ ScintillaNext::BomType ScintillaNext::bom() const
 
 void ScintillaNext::setEncoding(FileEncoding::Type encoding)
 {
-    if (!FileEncoding::isValid(encoding) || encoding == fileEncoding)
+    if (hasUnknownEncoding() || !FileEncoding::isValid(encoding) || encoding == fileEncoding)
         return;
     fileEncoding = encoding;
     emit encodingChanged();
     emit savePointChanged(canSaveToDisk());
 }
 
-void ScintillaNext::restoreEncoding(FileEncoding::Type encoding, FileEncoding::Type savedEncoding)
+void ScintillaNext::restoreEncoding(FileEncoding::Type encoding, FileEncoding::Type savedEncoding, bool detected)
 {
-    if (!FileEncoding::isValid(encoding) || !FileEncoding::isValid(savedEncoding))
+    const bool unknown = encoding == FileEncoding::Unknown && savedEncoding == FileEncoding::Unknown;
+    if (!unknown && (!FileEncoding::isValid(encoding) || !FileEncoding::isValid(savedEncoding)))
         return;
     fileEncoding = encoding;
     diskEncoding = savedEncoding;
+    detectedLegacyEncoding = detected && !unknown;
+    if (unknown)
+        setReadOnly(true);
     emit encodingChanged();
     emit savePointChanged(canSaveToDisk());
+}
+
+void ScintillaNext::confirmSavedEncoding()
+{
+    diskEncoding = fileEncoding;
+    if (detectedLegacyEncoding) {
+        detectedLegacyEncoding = false;
+        emit encodingChanged();
+    }
 }
 
 QFileDevice::FileError ScintillaNext::save()
@@ -496,7 +509,7 @@ QFileDevice::FileError ScintillaNext::save()
 
     if (writeSuccessful == QFileDevice::NoError) {
         updateTimestamp();
-        diskEncoding = fileEncoding;
+        confirmSavedEncoding();
         FileEncodingHistory::remember(path, diskEncoding);
         setSavePoint();
 
@@ -511,13 +524,39 @@ QFileDevice::FileError ScintillaNext::save()
 
 void ScintillaNext::reload()
 {
-    // An unsaved output-encoding change must not reinterpret the disk bytes.
-    if (!reloadWithEncoding(diskEncoding))
+    if (!reloadFromDisk())
         emit fileReadFailed(lastFileError);
+}
+
+bool ScintillaNext::reloadFromDisk()
+{
+    // Refresh guesses without turning them into explicit per-file preferences.
+    return reloadWithEncoding(hasUnknownEncoding() || detectedLegacyEncoding ? FileEncoding::Auto : diskEncoding);
+}
+
+bool ScintillaNext::hasDetachedPreview() const
+{
+    return hasUnknownEncoding() && (!isFile() || !QFileInfo::exists(fileInfo.filePath()));
 }
 
 bool ScintillaNext::reloadWithEncoding(FileEncoding::Type encoding)
 {
+    // If the source disappeared, the preview may be the only remaining copy.
+    // Decode it in memory and require Save As rather than recreating the path.
+    if (FileEncoding::isValid(encoding) && hasDetachedPreview()) {
+        const auto raw = QByteArray::fromRawData(reinterpret_cast<const char *>(characterPointer()), textLength());
+        QByteArray utf8;
+        FileEncoding::Type actual;
+        if (!FileEncoding::decode(raw, encoding, utf8, actual, lastFileError))
+            return false;
+        replaceDocument(utf8, actual, false, false);
+        if (isFile())
+            detachFileInfo(name);
+        setTemporary(true);
+        emit reloaded();
+        emit encodingChanged();
+        return true;
+    }
     if (!isFile())
         return false;
 
@@ -535,7 +574,8 @@ bool ScintillaNext::reloadWithEncoding(FileEncoding::Type encoding)
     updateTimestamp();
     setSavePoint();
 
-    FileEncodingHistory::remember(fileInfo.filePath(), diskEncoding);
+    if (encoding != FileEncoding::Auto)
+        FileEncodingHistory::remember(fileInfo.filePath(), diskEncoding);
 
     // If this was a temporary file, make sure it is not any more
     if (isTemporary())
@@ -571,7 +611,7 @@ QFileDevice::FileError ScintillaNext::saveAs(const QString &newFilePath)
 
     if (saveSuccessful == QFileDevice::NoError) {
         setFileInfo(newFilePath);
-        diskEncoding = fileEncoding;
+        confirmSavedEncoding();
         FileEncodingHistory::remember(newFilePath, diskEncoding);
         setSavePoint();
 
@@ -621,7 +661,7 @@ bool ScintillaNext::rename(const QString &newFilePath)
 
         // Everything worked fine, so update the buffer's info
         setFileInfo(newFilePath);
-        diskEncoding = fileEncoding;
+        confirmSavedEncoding();
         setSavePoint();
 
         // If this was a temporary file, make sure it is not any more
@@ -821,21 +861,27 @@ bool ScintillaNext::readFromDisk(QFile &file, FileEncoding::Type encoding, bool 
     else if (!FileEncoding::decode(bytes, encoding, utf8, detected, lastFileError))
         return false;
 
-    // Read and decode before replacing the document: a failed reopen must
-    // preserve the current text, undo history, and encoding.
-    {
-        const QSignalBlocker blocker(this);
-        setReadOnly(false);
-        setUndoCollection(false);
-        setCodePage(SC_CP_UTF8);
-        clearAll();
-        appendText(utf8.size(), utf8.constData());
-        emptyUndoBuffer();
-        setUndoCollection(true);
-        fileEncoding = diskEncoding = detected;
-        setReadOnly(!QFileInfo(file).isWritable());
-    }
+    const bool guessed = encoding == FileEncoding::Auto &&
+        (detected == FileEncoding::Gbk || detected == FileEncoding::ShiftJis);
+    replaceDocument(utf8, detected, !QFileInfo(file).isWritable(), guessed);
     return true;
+}
+
+// Only replace the buffer after decoding succeeds, so a failed reopen leaves
+// the current text, undo history and encoding intact.
+void ScintillaNext::replaceDocument(const QByteArray &contents, FileEncoding::Type encoding, bool readOnly, bool detected)
+{
+    const QSignalBlocker blocker(this);
+    setReadOnly(false);
+    setUndoCollection(false);
+    setCodePage(SC_CP_UTF8);
+    clearAll();
+    appendText(contents.size(), contents.constData());
+    emptyUndoBuffer();
+    setUndoCollection(true);
+    fileEncoding = diskEncoding = encoding;
+    detectedLegacyEncoding = detected;
+    setReadOnly(hasUnknownEncoding() || readOnly);
 }
 
 QDateTime ScintillaNext::fileTimestamp()

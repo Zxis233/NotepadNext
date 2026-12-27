@@ -80,14 +80,82 @@ private slots:
         QCOMPARE(output, QByteArray::fromHex("e4b8ad"));
     }
 
+    void detectLegacy_data()
+    {
+        QTest::addColumn<int>("expected");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("gbk") << int(FileEncoding::Gbk) << QStringLiteral("这是一段用来测试文件编码自动识别的中文内容。");
+        QTest::newRow("short-gbk") << int(FileEncoding::Gbk) << QStringLiteral("你好，世界！");
+        QTest::newRow("shift-jis") << int(FileEncoding::ShiftJis) << QStringLiteral("日本語のテストです。");
+    }
+
+    void detectLegacy()
+    {
+        QFETCH(int, expected);
+        QFETCH(QString, text);
+        QByteArray bytes, decoded, saved;
+        QString error;
+        FileEncoding::Type detected;
+        QVERIFY(FileEncoding::encode(text.toUtf8(), static_cast<FileEncoding::Type>(expected), bytes, error));
+        QVERIFY(FileEncoding::decode(bytes, FileEncoding::Auto, decoded, detected, error));
+        QCOMPARE(int(detected), expected);
+        QCOMPARE(decoded, text.toUtf8());
+        QVERIFY(FileEncoding::encode(decoded, detected, saved, error));
+        QCOMPARE(saved, bytes);
+        // An explicit choice must fail without auto-detecting a different codec.
+        QVERIFY(!FileEncoding::decode(bytes, FileEncoding::Utf8, decoded, detected, error));
+    }
+
+    void utf8TakesPriority()
+    {
+        for (const auto &input : {QByteArray(), QByteArray("plain text"), QByteArray::fromHex("c2a9"),
+                                 QStringLiteral("你好，世界！").toUtf8()}) {
+            QByteArray decoded;
+            QString error;
+            FileEncoding::Type detected;
+            QVERIFY(FileEncoding::decode(input, FileEncoding::Auto, decoded, detected, error));
+            QCOMPARE(detected, FileEncoding::Utf8);
+            QCOMPARE(decoded, input);
+        }
+    }
+
+    void validatesBeyondDetectionSample()
+    {
+        QByteArray text, bytes;
+        QString error;
+        FileEncoding::Type detected;
+        const auto sentence = QStringLiteral("这是一段用来测试文件编码自动识别的中文内容。").toUtf8();
+        QVERIFY(FileEncoding::encode(sentence, FileEncoding::Gbk, bytes, error));
+        bytes = bytes.repeated(7000);
+        bytes.append(char(0x81));  // Unpaired lead byte beyond the detector's sample.
+        QVERIFY(FileEncoding::decode(bytes, FileEncoding::Auto, text, detected, error));
+        QCOMPARE(detected, FileEncoding::Unknown);
+        QCOMPARE(text, bytes);
+    }
+
+    void unknownBytesArePreservedButCannotBeSaved_data()
+    {
+        QTest::addColumn<QByteArray>("input");
+        QTest::newRow("ambiguous") << QByteArray::fromHex("d6d0cec4");
+        QTest::newRow("incomplete") << QByteArray::fromHex("81");
+        QTest::newRow("binary") << QByteArray::fromHex("00c4e3bac3a3accac0bde7a3a1");
+        QTest::newRow("unsupported") << QByteArray::fromHex("436166e9");
+        QTest::newRow("gb18030-only") << QByteArray::fromHex("9439fc36");
+        QTest::newRow("truncated-gbk") << QByteArray::fromHex("d5e2cac7d2bbb8f6d6d0cec4b2e2cad4cec4bcfea1a381");
+    }
+
     void unknownBytesArePreservedButCannotBeSaved()
     {
-        const QByteArray input = QByteArray::fromHex("d6d0cec4");
+        QFETCH(QByteArray, input);
         QByteArray output, encoded;
         QString error;
         FileEncoding::Type detected;
         QVERIFY(FileEncoding::decode(input, FileEncoding::Auto, output, detected, error));
+        QCOMPARE(detected, FileEncoding::Unknown);
+        QVERIFY(!FileEncoding::isValid(detected));
         QCOMPARE(output, input);
+        QVERIFY(!FileEncoding::encode("edited", detected, encoded, error));
+        QVERIFY(!error.isEmpty());
         QVERIFY(!FileEncoding::encode(output, FileEncoding::Utf8, encoded, error));
     }
 

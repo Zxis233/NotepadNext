@@ -309,19 +309,15 @@ void DockedEditor::addEditor(ScintillaNext *editor)
         dockWidget->tabWidget()->setToolTip(editor->getName());
     }
 
-    // Set the icon
-    if (editor->readOnly()) {
-        dockWidget->tabWidget()->setIcon(QIcon(":/icons/readonly.png"));
-    }
-    else {
-        dockWidget->tabWidget()->setIcon(QIcon(editor->canSaveToDisk() ? ":/icons/unsaved.png" : ":/icons/saved.png"));
-        connect(editor, &ScintillaNext::savePointChanged, dockWidget, [=, this](bool dirty) {
-            Q_UNUSED(dirty)
-            const bool actuallyDirty = editor->canSaveToDisk();
-            const QString iconPath = actuallyDirty ? ":/icons/unsaved.png" : ":/icons/saved.png";
-            dockWidget->tabWidget()->setIcon(QIcon(iconPath));
-        });
-    }
+    // Reopening a raw-byte preview with its encoding can make it editable.
+    const auto updateIcon = [editor, dockWidget]() {
+        const auto icon = editor->readOnly() ? ":/icons/readonly.png" :
+                          editor->canSaveToDisk() ? ":/icons/unsaved.png" : ":/icons/saved.png";
+        dockWidget->tabWidget()->setIcon(QIcon(icon));
+    };
+    updateIcon();
+    connect(editor, &ScintillaNext::savePointChanged, dockWidget, updateIcon);
+    connect(editor, &ScintillaNext::encodingChanged, dockWidget, updateIcon);
 
     connect(editor, &ScintillaNext::closed, dockWidget, &ads::CDockWidget::closeDockWidget);
     connect(editor, &ScintillaNext::closed, this, [this, editor]() {

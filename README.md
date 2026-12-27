@@ -148,14 +148,20 @@ files with the same name keep separate choices. Save As, Save a Copy As, and
 Rename also remember the encoding for the destination file. Selecting a
 conversion without saving does not change the remembered on-disk encoding.
 
-A Unicode BOM takes precedence over the remembered choice. Without a BOM or a
-remembered choice, files initially use UTF-8. If a remembered codec can no longer
-decode a changed file, opening falls back to the default behavior so another
-encoding can be selected manually.
-If the input is not valid UTF-8, its bytes are retained for reopening and saving
-is blocked until the original encoding is selected. Session restoration keeps
-each document's encoding and any pending encoding change; session snapshots
-are decoded independently of this history.
+A Unicode BOM takes precedence over the remembered choice. If there is no
+usable choice, the editor first checks for valid UTF-8, including plain ASCII.
+For other input, it uses uchardet to look for GBK or Shift_JIS. A guess is
+accepted only if re-encoding the text reproduces every original byte. The
+status bar marks these guesses with **(auto)**. Short or ambiguous text can
+still be misidentified. Use **Reopen with Encoding** to correct it. A guess
+is remembered only when you explicitly reopen or save the file.
+
+If detection is inconclusive, **Unknown encoding** appears in the status bar.
+The editor preserves the original bytes in a read-only preview. Choose
+**Reopen with Encoding** in the notice above the tabs to select the original
+encoding. If decoding fails, the preview stays open. Session snapshots preserve
+the editor's internal bytes and pending encoding changes independently of
+file detection.
 
 # Translations
 

@@ -39,13 +39,15 @@ static FileEncoding::Type sessionEncoding(QSettings &settings, const char *key,
 {
     bool ok = false;
     const int value = settings.value(QLatin1String(key)).toInt(&ok);
-    return ok && FileEncoding::isValid(value) ? static_cast<FileEncoding::Type>(value) : fallback;
+    return ok && (FileEncoding::isValid(value) || value == FileEncoding::Unknown)
+        ? static_cast<FileEncoding::Type>(value) : fallback;
 }
 
 static void restoreSessionEncoding(ScintillaNext *editor, QSettings &settings)
 {
     editor->restoreEncoding(sessionEncoding(settings, "Encoding", editor->encoding()),
-                            sessionEncoding(settings, "SavedEncoding", editor->savedEncoding()));
+                            sessionEncoding(settings, "SavedEncoding", editor->savedEncoding()),
+                            settings.value("EncodingDetected", false).toBool());
 }
 
 // QList<int> cannot be automatically serialized to/from QSettings (i.e. QVariant) so turn it to a QVariantList
@@ -280,7 +282,9 @@ ScintillaNext* SessionManager::loadFileDetails(QSettings &settings)
     }
 
     if (QFileInfo::exists(filePath)) {
-        const auto encoding = sessionEncoding(settings, "Encoding", FileEncoding::Auto);
+        auto encoding = sessionEncoding(settings, "Encoding", FileEncoding::Auto);
+        if (encoding == FileEncoding::Unknown || settings.value("EncodingDetected", false).toBool())
+            encoding = FileEncoding::Auto;
         editor = ScintillaNext::fromFile(filePath, false,
                                        encoding == FileEncoding::Utf8 ? FileEncoding::Auto : encoding,
                                        encoding == FileEncoding::Auto);
@@ -304,6 +308,10 @@ ScintillaNext* SessionManager::loadFileDetails(QSettings &settings)
 
 void SessionManager::storeUnsavedFileDetails(ScintillaNext *editor, QSettings &settings)
 {
+    if (editor->hasDetachedPreview()) {
+        storeTempFile(editor, settings);
+        return;
+    }
     const QString sessionFileName = RandomSessionFileName();
 
     settings.setValue("Type", "UnsavedFile");
@@ -424,6 +432,7 @@ void SessionManager::storeEditorViewDetails(ScintillaNext *editor, QSettings &se
 {
     settings.setValue("Encoding", static_cast<int>(editor->encoding()));
     settings.setValue("SavedEncoding", static_cast<int>(editor->savedEncoding()));
+    settings.setValue("EncodingDetected", editor->encodingWasDetected());
     settings.setValue("FirstVisibleLine", static_cast<int>(editor->firstVisibleLine() + 1)); // Keep it 1-based in the settings just for human-readability
     settings.setValue("CurrentPosition", static_cast<int>(editor->currentPos()));
 

@@ -35,6 +35,9 @@
 #include <QStandardPaths>
 #include <QWindow>
 #include <QPushButton>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <QLabel>
 #include <QTimer>
 #include <QInputDialog>
 #include <QPrintPreviewDialog>
@@ -1343,15 +1346,48 @@ void MainWindow::setupEncodingMenu()
     connect(ui->menuEncodings, &QMenu::aboutToShow, this, [this]() {
         updateEncodingBasedUi(currentEditor());
     });
+
+    // A single non-modal notice follows the active tab, including when the
+    // status bar is hidden or several files are opened at once.
+    QWidget *dockManager = takeCentralWidget();
+    auto *container = new QWidget(this);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    encodingWarning = new QWidget(container);
+    encodingWarning->setObjectName(QStringLiteral("encodingWarning"));
+    auto *row = new QHBoxLayout(encodingWarning);
+    row->setContentsMargins(8, 4, 8, 4);
+    auto *icon = new QLabel(encodingWarning);
+    icon->setPixmap(style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(18, 18));
+    row->addWidget(icon);
+    auto *message = new QLabel(tr("Unknown encoding. Choose the original encoding to edit this read-only preview."), encodingWarning);
+    message->setWordWrap(true);
+    row->addWidget(message, 1);
+    auto *choose = new QToolButton(encodingWarning);
+    choose->setText(reopenEncodingMenu->title());
+    choose->setMenu(reopenEncodingMenu);
+    choose->setPopupMode(QToolButton::InstantPopup);
+    row->addWidget(choose);
+    encodingWarning->hide();
+    layout->addWidget(encodingWarning);
+    layout->addWidget(dockManager, 1);
+    setCentralWidget(container);
+    dockManager->show();
 }
 
 void MainWindow::updateEncodingBasedUi(ScintillaNext *editor)
 {
+    const bool unknown = editor && editor->hasUnknownEncoding();
+    encodingWarning->setVisible(unknown);
+    ui->actionSaveAs->setEnabled(editor && !unknown);
+    ui->actionSaveCopyAs->setEnabled(editor && !unknown);
+    ui->actionRename->setEnabled(editor && !unknown);
     ui->menuEncodings->setEnabled(editor != nullptr);
-    reopenEncodingMenu->setEnabled(editor && editor->isFile() && editor->getFileInfo().exists());
+    reopenEncodingMenu->setEnabled(unknown || (editor && editor->isFile() && editor->getFileInfo().exists()));
     const auto monitor = logMonitorFor(editor);
     for (auto action : encodingActionGroup->actions()) {
-        action->setEnabled(editor && !(monitor && monitor->isEnabled()));
+        action->setEnabled(editor && !unknown && !(monitor && monitor->isEnabled()));
         action->setChecked(editor && action->data().toInt() == static_cast<int>(editor->encoding()));
     }
 }
@@ -1363,13 +1399,13 @@ void MainWindow::changeEncoding(FileEncoding::Type encoding, bool reopen)
     if (!editor)
         return;
     const auto monitor = logMonitorFor(editor);
-    if (!reopen && monitor && monitor->isEnabled())
+    if (!reopen && (editor->hasUnknownEncoding() || (monitor && monitor->isEnabled())))
         return;
 
     if (reopen) {
-        if (!editor->isFile())
+        if (!editor->isFile() && !editor->hasUnknownEncoding())
             return;
-        if (editor->canSaveToDisk()) {
+        if (editor->canSaveToDisk() && !editor->hasDetachedPreview()) {
             const auto reply = QMessageBox::warning(this, tr("Reopen with Encoding"),
                 tr("Reload %1 from disk using %2? Unsaved text and encoding changes will be discarded.")
                     .arg(editor->getName(), FileEncoding::name(encoding)),
@@ -1909,7 +1945,7 @@ void MainWindow::updateSaveStatusBasedUi(ScintillaNext *editor)
 
     setWindowModified(isDirty);
 
-    ui->actionSave->setEnabled(isDirty);
+    ui->actionSave->setEnabled(isDirty && !editor->hasUnknownEncoding());
     ui->actionSaveAll->setEnabled(isDirty || isAnyUnsaved());
 
     if (editorCount() == 1) {

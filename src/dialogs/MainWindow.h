@@ -207,6 +207,7 @@ private:
     QActionGroup *languageActionGroup;
     QActionGroup *encodingActionGroup = nullptr;
     QMenu *reopenEncodingMenu = nullptr;
+    QWidget *encodingWarning = nullptr;
 
     TabsQuickActionsBar *tabsQuickActionsBar = Q_NULLPTR;
 

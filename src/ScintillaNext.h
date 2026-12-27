@@ -129,8 +129,12 @@ public:
     BomType bom() const;
     FileEncoding::Type encoding() const { return fileEncoding; }
     FileEncoding::Type savedEncoding() const { return diskEncoding; }
+    bool hasUnknownEncoding() const { return diskEncoding == FileEncoding::Unknown; }
+    bool hasDetachedPreview() const;
+    bool encodingWasDetected() const { return detectedLegacyEncoding; }
     void setEncoding(FileEncoding::Type encoding);
-    void restoreEncoding(FileEncoding::Type encoding, FileEncoding::Type savedEncoding);
+    void restoreEncoding(FileEncoding::Type encoding, FileEncoding::Type savedEncoding, bool detected);
+    bool reloadFromDisk();
     bool reloadWithEncoding(FileEncoding::Type encoding);
     QString fileErrorString() const { return lastFileError; }
     QFileDevice::FileError saveSessionCopy(const QString &path);
@@ -186,6 +190,7 @@ private:
     BufferType bufferType = BufferType::New;
     FileEncoding::Type fileEncoding = FileEncoding::Utf8;
     FileEncoding::Type diskEncoding = FileEncoding::Utf8;
+    bool detectedLegacyEncoding = false;
     QString lastFileError;
     QFileInfo fileInfo;
     QDateTime modifiedTime;
@@ -194,6 +199,8 @@ private:
     bool temporary = false; // Temporary file loaded from a session. It can either be a 'New' file or actual 'File'
 
     bool readFromDisk(QFile &file, FileEncoding::Type encoding=FileEncoding::Auto, bool sessionSnapshot=false);
+    void replaceDocument(const QByteArray &contents, FileEncoding::Type encoding, bool readOnly, bool detected);
+    void confirmSavedEncoding();
     QDateTime fileTimestamp();
     void updateTimestamp();
     void setFoldsExceptSelected(bool expand);

@@ -40,6 +40,16 @@
   <context>
     <name>EditorInfoStatusBar</name>
     <message>
+      <location filename="../src/widgets/EditorInfoStatusBar.cpp"/>
+      <source>%1 (auto)</source>
+      <translation>%1（自动）</translation>
+    </message>
+    <message>
+      <location filename="../src/widgets/EditorInfoStatusBar.cpp"/>
+      <source>Detected automatically. If the text looks wrong, use Encoding &gt; Reopen with Encoding.</source>
+      <translation>编码由程序自动识别。若文字显示异常，请使用“编码 &gt; 按指定编码重新打开”。</translation>
+    </message>
+    <message>
       <location filename="../src/widgets/EditorInfoStatusBar.cpp" line="100"/>
       <source>Length: %L1    Lines: %L2</source>
       <translation>长度：%L1    行数：%L2</translation>
@@ -2265,6 +2275,11 @@
     </message>
     <message>
       <location filename="../src/dialogs/MainWindow.cpp"/>
+      <source>Unknown encoding. Choose the original encoding to edit this read-only preview.</source>
+      <translation>未能识别文件编码，当前为只读预览。请选择文件的原始编码以继续编辑。</translation>
+    </message>
+    <message>
+      <location filename="../src/dialogs/MainWindow.cpp"/>
       <source>Convert to Encoding</source>
       <translation>转换为指定编码</translation>
     </message>
@@ -2638,6 +2653,16 @@
   </context>
   <context>
     <name>QObject</name>
+    <message>
+      <location filename="../src/FileEncoding.cpp"/>
+      <source>Unknown encoding</source>
+      <translation>未知编码</translation>
+    </message>
+    <message>
+      <location filename="../src/FileEncoding.cpp"/>
+      <source>Unknown encoding. Reopen the file with its original encoding before saving.</source>
+      <translation>未知编码。请先按文件的原始编码重新打开，再保存。</translation>
+    </message>
     <message>
       <location filename="../src/FileEncoding.cpp"/>
       <source>UTF-32 files are not supported.</source>

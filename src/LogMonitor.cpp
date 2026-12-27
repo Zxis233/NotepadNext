@@ -115,7 +115,7 @@ bool LogMonitor::start()
     if (!editor->isFile() || editor->canSaveToDisk() || !QFileInfo(editor->getFileInfo().filePath()).isFile())
         return false;
 
-    originalReadOnly = editor->readOnly();
+    originalReadOnly = editor->readOnly() && !editor->hasUnknownEncoding();
     enabled = true;
     following = true;
     haveSnapshot = false;
@@ -148,7 +148,7 @@ void LogMonitor::stop()
 
     // Respect both the previous editor state and a change in disk permissions.
     const QFileInfo info(path);
-    editor->setReadOnly(originalReadOnly || (info.exists() && !info.isWritable()));
+    editor->setReadOnly(editor->hasUnknownEncoding() || originalReadOnly || (info.exists() && !info.isWritable()));
     if (editor->isFile() && !info.exists())
         editor->checkFileForStateChange();
     emit enabledChanged();
@@ -240,7 +240,7 @@ void LogMonitor::checkNow()
     const auto topLine = editor->firstVisibleLine();
     loading = true;
     ++viewGeneration;
-    const bool success = editor->reloadWithEncoding(editor->savedEncoding());
+    const bool success = editor->reloadFromDisk();
     editor->setReadOnly(true);
     loading = false;
     if (!success) {

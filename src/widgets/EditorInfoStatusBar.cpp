@@ -151,7 +151,12 @@ void EditorInfoStatusBar::updateEol(ScintillaNext *editor)
 
 void EditorInfoStatusBar::updateEncoding(ScintillaNext *editor)
 {
-    unicodeType->setText(FileEncoding::name(editor->encoding()));
+    const QString name = FileEncoding::name(editor->encoding());
+    const bool detected = editor->encodingWasDetected() && editor->encoding() == editor->savedEncoding();
+    unicodeType->setText(detected ? tr("%1 (auto)").arg(name) : name);
+    unicodeType->setToolTip(detected
+        ? tr("Detected automatically. If the text looks wrong, use Encoding > Reopen with Encoding.")
+        : QString());
 }
 
 void EditorInfoStatusBar::updateOverType(ScintillaNext *editor)

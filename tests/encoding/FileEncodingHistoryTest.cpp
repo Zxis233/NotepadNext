@@ -78,6 +78,7 @@ private slots:
         const auto path = filePath("same.txt");
         FileEncodingHistory::remember(path, FileEncoding::Gbk);
         FileEncodingHistory::remember(path, FileEncoding::Auto);
+        FileEncodingHistory::remember(path, FileEncoding::Unknown);
         FileEncodingHistory::remember(path, static_cast<FileEncoding::Type>(6));
         FileEncodingHistory::remember(QString(), FileEncoding::ShiftJis);
         QCOMPARE(FileEncodingHistory::lookup(path), FileEncoding::Gbk);
